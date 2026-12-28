@@ -1,0 +1,593 @@
+﻿MoBridge Phase 0 Device Probe Report
+Generated: 2026-12-28T19:11:39.1150892+05:30
+Model: TECNO_KI8
+
+==================== DEVICE IDENTITY ====================
+TECNO
+TECNO KI8
+TECNO-KI8
+mt6833
+mt6833
+13
+33
+arm64-v8a
+
+==================== MEMORY (proc/meminfo) ====================
+MemTotal:        7834604 kB
+MemFree:          124320 kB
+MemAvailable:    4002320 kB
+Buffers:            7448 kB
+Cached:          3876012 kB
+SwapCached:        17124 kB
+Active:          3682808 kB
+Inactive:        2634980 kB
+Active(anon):    1539868 kB
+Inactive(anon):   940640 kB
+
+==================== BATTERY & POWER ====================
+Current Battery Service state:
+  AC powered: false
+  USB powered: true
+  Wireless powered: false
+  Max charging current: 500000
+  Max charging voltage: 5000000
+  Charge counter: 2310000
+  status: 2
+  health: 2
+  present: true
+  level: 100
+  scale: 100
+  voltage: 4359
+  temperature: 328
+  technology: Li-ion
+
+==================== THERMAL SERVICE ====================
+IsStatusOverride: false
+ThermalEventListeners:
+	callbacks: 2
+	killed: false
+	broadcasts count: -1
+ThermalStatusListeners:
+	callbacks: 13
+	killed: false
+	broadcasts count: -1
+Thermal Status: 0
+Cached temperatures:
+	Temperature{mValue=53.948, mType=0, mName=CPU, mStatus=0}
+	Temperature{mValue=53.948, mType=1, mName=GPU, mStatus=0}
+	Temperature{mValue=53.948, mType=9, mName=NPU, mStatus=0}
+	Temperature{mValue=43.534, mType=3, mName=SKIN, mStatus=0}
+	Temperature{mValue=36.9, mType=2, mName=BATTERY, mStatus=0}
+	Temperature{mValue=38.678, mType=5, mName=POWER_AMPLIFIER, mStatus=0}
+HAL Ready: true
+HAL connection:
+	ThermalHAL 2.0 connected: yes
+Current temperatures from HAL:
+	Temperature{mValue=36.184, mType=0, mName=CPU, mStatus=0}
+	Temperature{mValue=36.184, mType=1, mName=GPU, mStatus=0}
+	Temperature{mValue=32.8, mType=2, mName=BATTERY, mStatus=0}
+	Temperature{mValue=35.751, mType=3, mName=SKIN, mStatus=0}
+	Temperature{mValue=34.149, mType=5, mName=POWER_AMPLIFIER, mStatus=0}
+	Temperature{mValue=36.184, mType=9, mName=NPU, mStatus=0}
+Current cooling devices from HAL:
+	CoolingDevice{mValue=1, mType=2, mName=cpu_adaptive_0}
+	CoolingDevice{mValue=0, mType=2, mName=cpu_adaptive_1}
+	CoolingDevice{mValue=0, mType=2, mName=cpu_adaptive_2}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-backlight01}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-backlight02}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-backlight03}
+	CoolingDevice{mValue=0, mType=1, mName=mtk-cl-bcct00}
+	CoolingDevice{mValue=0, mType=1, mName=mtk-cl-bcct01}
+	CoolingDevice{mValue=0, mType=1, mName=mtk-cl-bcct02}
+	CoolingDevice{mValue=0, mType=1, mName=abcct_lcmoff}
+	CoolingDevice{mValue=1, mType=1, mName=abcct}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-cam00}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-cam01}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-cam02}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-cam-urgent}
+	CoolingDevice{mValue=0, mType=2, mName=cpu00}
+	CoolingDevice{mValue=0, mType=2, mName=cpu01}
+	CoolingDevice{mValue=0, mType=2, mName=cpu02}
+	CoolingDevice{mValue=0, mType=2, mName=cpu03}
+	CoolingDevice{mValue=0, mType=2, mName=cpu04}
+	CoolingDevice{mValue=0, mType=2, mName=cpu05}
+	CoolingDevice{mValue=0, mType=2, mName=cpu06}
+	CoolingDevice{mValue=0, mType=2, mName=cpu07}
+	CoolingDevice{mValue=0, mType=2, mName=cpu08}
+	CoolingDevice{mValue=0, mType=2, mName=cpu09}
+	CoolingDevice{mValue=0, mType=2, mName=cpu10}
+	CoolingDevice{mValue=0, mType=2, mName=cpu11}
+	CoolingDevice{mValue=0, mType=2, mName=cpu12}
+	CoolingDevice{mValue=0, mType=2, mName=cpu13}
+	CoolingDevice{mValue=0, mType=2, mName=cpu14}
+	CoolingDevice{mValue=0, mType=2, mName=cpu15}
+	CoolingDevice{mValue=0, mType=2, mName=cpu16}
+	CoolingDevice{mValue=0, mType=2, mName=cpu17}
+	CoolingDevice{mValue=0, mType=2, mName=cpu18}
+	CoolingDevice{mValue=0, mType=2, mName=cpu19}
+	CoolingDevice{mValue=0, mType=2, mName=cpu20}
+	CoolingDevice{mValue=0, mType=2, mName=cpu21}
+	CoolingDevice{mValue=0, mType=2, mName=cpu22}
+	CoolingDevice{mValue=0, mType=2, mName=cpu23}
+	CoolingDevice{mValue=0, mType=2, mName=cpu24}
+	CoolingDevice{mValue=0, mType=2, mName=cpu25}
+	CoolingDevice{mValue=0, mType=2, mName=cpu26}
+	CoolingDevice{mValue=0, mType=2, mName=cpu27}
+	CoolingDevice{mValue=0, mType=2, mName=cpu28}
+	CoolingDevice{mValue=0, mType=2, mName=cpu29}
+	CoolingDevice{mValue=0, mType=2, mName=cpu30}
+	CoolingDevice{mValue=0, mType=2, mName=cpu31}
+	CoolingDevice{mValue=0, mType=2, mName=cpu32}
+	CoolingDevice{mValue=0, mType=2, mName=cpu33}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown00}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown01}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown02}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown03}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown04}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown05}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown06}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-kshutdown07}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt00}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt01}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt02}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt03}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt04}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt05}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt06}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mutt07}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-noIMS}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-mdoff}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-adp-mutt}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-tx-pwr00-nr}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-tx-pwr01-nr}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-tx-pwr02-nr}
+	CoolingDevice{mValue=0, mType=4, mName=mtk-cl-scg-off}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-shutdown00}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-shutdown01}
+	CoolingDevice{mValue=0, mType=6, mName=mtk-cl-shutdown02}
+	CoolingDevice{mValue=0, mType=2, mName=mtktscpu-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mtktsbuck-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mtktsAP-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mt6359dcxo-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mt6359tsx-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mt6359vcore-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mt6359vgpu-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mt6359vproc-sysrst}
+	CoolingDevice{mValue=0, mType=1, mName=mtktsbattery-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mtktscharger-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=tzimgs0-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=tzimgs1-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=tzimgs2-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=tzimgs3-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=tzimgs4-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=tzimgs5-sysrst}
+	CoolingDevice{mValue=0, mType=4, mName=mtktspa-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mtktspmic-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mtktswmt-sysrst}
+	CoolingDevice{mValue=0, mType=6, mName=mtktswmt-pa1}
+	CoolingDevice{mValue=0, mType=6, mName=mtktswmt-pa2}
+	CoolingDevice{mValue=0, mType=6, mName=mtkclVR_FPS}
+Temperature static thresholds from HAL:
+	{.type = CPU, .name = CPU, .hotThrottlingThresholds = [NaN, NaN, NaN, 85.0, 90.0, 100.0, 117.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = 85.0}
+	{.type = GPU, .name = GPU, .hotThrottlingThresholds = [NaN, NaN, NaN, 85.0, 90.0, 100.0, 117.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = 85.0}
+	{.type = BATTERY, .name = BATTERY, .hotThrottlingThresholds = [NaN, NaN, NaN, 50.0, 55.0, 59.0, 60.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = 50.0}
+	{.type = SKIN, .name = SKIN, .hotThrottlingThresholds = [NaN, NaN, NaN, 50.0, 70.0, 80.0, 90.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = 50.0}
+	{.type = POWER_AMPLIFIER, .name = POWER_AMPLIFIER, .hotThrottlingThresholds = [NaN, NaN, NaN, 68.0, 90.0, 100.0, 110.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = NaN}
+	{.type = NPU, .name = NPU, .hotThrottlingThresholds = [NaN, NaN, NaN, 85.0, 90.0, 100.0, 117.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = NaN}
+
+==================== USB STATE ====================
+USB MANAGER STATE (dumpsys usb):
+{
+  device_manager={
+    handler={
+      current_functions_applied=true
+      screen_locked=true
+      connected=true
+      configured=true
+      host_connected=false
+      source_power=false
+      sink_power=true
+      usb_charging=true
+      hide_usb_notification=false
+      audio_accessory_connected=false
+      kernel_state=CONFIGURED
+    }
+    USB Event Log=UsbDeviceManager activity
+    USB Event=[
+      12-28 15:22:21.556 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 15:22:21.559 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:17.970 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11257, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:18.000 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:18.473 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11258, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:18.621 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11259, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:18.628 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11260, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:18.788 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11261, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:19.061 USB UEVENT: {SUBSYSTEM=misc, MAJOR=10, SEQNUM=11262, ACTION=change, ACCESSORY=START, DEVNAME=usb_accessory, MINOR=37, DEVPATH=/devices/virtual/misc/usb_accessory}
+      12-28 18:16:19.068 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11263, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:19.541 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11267, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:19.545 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:19.652 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11268, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:19.654 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:19.700 USB intent: Intent { act=android.hardware.usb.action.USB_ACCESSORY_HANDSHAKE flg=0x11000000 (has extras) }
+      12-28 18:16:38.158 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11269, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:38.241 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11270, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:38.246 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11271, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:38.254 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:38.272 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:38.691 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11276, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:40.134 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11277, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:40.137 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:52.714 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11279, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:52.799 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11280, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:52.801 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:16:52.882 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11281, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:16:52.885 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:46:17.263 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:46:17.267 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11318, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:46:17.675 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11321, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:46:17.681 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:46:17.754 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11322, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:46:17.760 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 18:46:45.392 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11323, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:46:46.628 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11325, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 18:46:46.631 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:36.818 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11365, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:36.893 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11366, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:37.010 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11367, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:37.013 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:40.728 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11368, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:41.731 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:41.735 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:42.647 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11371, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:42.723 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:42.851 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11372, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:42.937 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11373, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:42.991 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11374, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:42.992 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:44.227 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11375, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:44.313 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11376, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:44.314 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:04:44.350 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11377, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:04:44.351 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:21.818 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11380, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:22.181 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11381, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:22.182 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:22.232 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11382, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:22.234 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:23.252 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11383, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:23.338 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11384, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:23.338 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:23.387 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11385, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:23.388 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:23.907 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11386, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:23.993 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11387, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:23.995 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:24.053 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11388, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:24.054 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:25.497 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11389, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:25.583 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11390, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:25.583 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:25.635 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11391, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:25.636 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:31.413 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11392, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:31.499 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11393, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:31.502 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:31.782 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11394, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:31.869 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11395, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:31.919 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11396, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:31.921 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:52.799 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11397, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:52.879 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11398, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:52.880 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:52.930 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11399, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:52.933 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:53.402 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11400, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:53.488 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11401, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:53.489 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:05:53.638 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11402, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:53.725 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11403, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:54.242 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11404, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:54.327 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11405, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:54.534 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11406, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:54.620 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11407, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:54.673 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11408, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:05:54.674 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:06:41.554 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11409, ACTION=change, USB_STATE=DISCONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:06:41.982 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11412, ACTION=change, USB_STATE=CONNECTED, DEVPATH=/devices/virtual/android_usb/android0}
+      12-28 19:06:41.987 USB intent: Intent { act=android.hardware.usb.action.USB_STATE flg=0x31000000 (has extras) }
+      12-28 19:06:42.011 USB UEVENT: {SUBSYSTEM=android_usb, SEQNUM=11413, ACTION=change, USB_STATE=CONFIGURED, DEVPATH=/devices/virtual/android_usb/android0}
+Failed to write while dumping service usb: Broken pipe
+
+==================== MEDIA CODECS (H.264 / AVC) ====================
+/system/bin/sh: h264: inaccessible or not found
+/system/bin/sh: encoder: inaccessible or not found
+/system/bin/sh: decoder: inaccessible or not found
+/system/bin/sh: OMX: inaccessible or not found
+/system/bin/sh: c2.: inaccessible or not found
+
+==================== CAMERA SERVICE SUMMARY ====================
+
+== Service global info: ==
+
+Number of camera devices: 2
+Number of normal camera devices: 2
+Number of public camera devices visible to API1: 2
+    Device 0 maps to "0"
+    Device 1 maps to "1"
+Active Camera Clients:
+[]
+Allowed user IDs: 0, 10
+
+== Camera service events log (most recent at top): ==
+  12-28 15:22:18 : USER_SWITCH previous allowed user IDs: <None>, current allowed user IDs: 0, 10
+  12-28 15:22:10 : ADD device 0, reason: (Device added)
+  12-28 15:22:10 : ADD device 1, reason: (Device added)
+
+== Camera device 0 dynamic info: ==
+  Device 0 is closed, no client instance
+== Camera device 1 dynamic info: ==
+  Device 1 is closed, no client instance
+== Camera Provider HAL internal/0-0 (v2.6, remote) static info: 2 devices: ==
+== Camera HAL device device@3.6/internal/0 (v3.6) static information: ==
+  Resource cost: 100
+  Conflicting devices: None
+  API1 info:
+    Has a flash unit: true
+    Facing: Back
+    Orientation: 90
+  API2 camera characteristics:
+    Dumping camera metadata array: 159 / 159 entries, 14104 / 14104 bytes of extra data.
+      Version: 1, Flags: 00000000
+      android.colorCorrection.availableAberrationModes (00004): byte[1]
+        [0 ]
+      android.control.aeAvailableAntibandingModes (10012): byte[4]
+        [0 1 2 3 ]
+      android.control.aeAvailableModes (10013): byte[4]
+        [0 1 2 3 ]
+      android.control.aeAvailableTargetFpsRanges (10014): int32[14]
+        [10 10 15 15 ]
+        [5 20 15 20 ]
+        [20 20 5 30 ]
+        [30 30 ]
+      android.control.aeCompensationRange (10015): int32[2]
+        [-20 20 ]
+      android.control.aeCompensationStep (10016): rational[1]
+        [(1 / 10) ]
+      android.control.afAvailableModes (10017): byte[5]
+        [0 1 2 3 4 ]
+      android.control.availableEffects (10018): byte[1]
+        [0 ]
+      android.control.availableSceneModes (10019): byte[16]
+        [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 18 ]
+      android.control.availableVideoStabilizationModes (1001a): byte[1]
+        [0 ]
+      android.control.awbAvailableModes (1001b): byte[9]
+        [0 1 2 3 4 5 6 7 8 ]
+      android.control.maxRegions (1001c): int32[3]
+        [1 1 1 ]
+      android.control.sceneModeOverrides (1001d): byte[48]
+        [0 1 4 2 1 4 2 1 4 1 5 4 2 1 4 2 ]
+        [1 4 2 1 1 2 5 4 2 5 4 1 5 4 2 1 ]
+        [4 0 5 1 2 1 1 2 1 4 2 2 4 1 1 1 ]
+      android.control.aeLockAvailable (10024): byte[1]
+        [TRUE ]
+      android.control.awbLockAvailable (10025): byte[1]
+        [TRUE ]
+      android.control.availableModes (10026): byte[4]
+        [0 1 2 3 ]
+      android.control.zoomRatioRange (1002e): float[2]
+        [1.00000000 10.00000000 ]
+      android.edge.availableEdgeModes (30002): byte[3]
+        [0 1 2 ]
+      android.flash.info.available (50000): byte[1]
+        [TRUE ]
+      android.hotPixel.availableHotPixelModes (60001): byte[3]
+        [0 1 2 ]
+      android.jpeg.availableThumbnailSizes (70007): int32[16]
+        [0 0 208 96 ]
+        [192 108 192 144 ]
+        [256 128 192 192 ]
+        [304 144 400 192 ]
+      android.jpeg.maxSize (70008): int32[1]
+        [19039353 ]
+      android.lens.facing (80005): byte[1]
+        [BACK ]
+      android.lens.info.availableApertures (90000): float[1]
+        [1.60000002 ]
+      android.lens.info.availableFilterDensities (90001): float[1]
+        [0.00000000 ]
+      android.lens.info.availableFocalLengths (90002): float[1]
+        [4.09000015 ]
+      android.lens.info.availableOpticalStabilization (90003): byte[1]
+        [0 ]
+      android.lens.info.hyperfocalDistance (90004): float[1]
+        [0.20000000 ]
+      android.lens.info.minimumFocusDistance (90005): float[1]
+        [10.00000000 ]
+      android.lens.info.shadingMapSize (90006): int32[2]
+        [17 17 ]
+      android.lens.info.focusDistanceCalibration (90007): byte[1]
+        [UNCALIBRATED ]
+      android.noiseReduction.availableNoiseReductionModes (a0002): byte[4]
+        [0 1 2 3 ]
+      android.request.maxNumOutputStreams (c0006): int32[3]
+        [1 3 1 ]
+      android.request.maxNumInputStreams (c0008): int32[1]
+        [0 ]
+      android.request.pipelineMaxDepth (c000a): byte[1]
+        [8 ]
+      android.request.partialResultCount (c000b): int32[1]
+        [10 ]
+      android.request.availableCapabilities (c000c): byte[5]
+        [BACKWARD_COMPATIBLE MANUAL_SENSOR MANUAL_POST_PROCESSING READ_SENSOR_SETTINGS BURST_CAPTURE ]
+      android.request.availableRequestKeys (c000d): int32[188]
+        [0 1 2 3 ]
+        [65536 65537 65538 65539 ]
+        [65540 65541 65542 65543 ]
+        [65545 65546 65547 65548 ]
+        [65549 65550 65551 65552 ]
+        [65553 65583 131072 196608 ]
+        [196609 262146 393216 458752 ]
+        [458753 458754 458755 458756 ]
+        [458757 458758 524288 524289 ]
+        [524290 524291 524292 655360 ]
+        [655361 786433 786435 851968 ]
+        [917504 917505 917506 917527 ]
+        [917528 1048576 1048577 1114112 ]
+        [1114113 1114114 1114115 1114128 ]
+        [1245184 1245185 1245186 1245187 ]
+        [1310720 1441792 -2147483639 -2147221504 ]
+        [-2147221501 -2147418112 -2147155967 -2146631680 ]
+        [-2146762751 -2146762747 -2146697215 -2146697214 ]
+        [-2147090408 -2146762749 -2146566143 -2146762739 ]
+        [-2146762738 -2146566138 -2147090423 -2147090422 ]
+        [-2146500608 -2146959358 65544 -2147287040 ]
+        [-2147287029 -2147287039 -2147024896 -2147024893 ]
+        [-1879048072 -2146959360 -2146697214 -2146631680 ]
+        [-2146631678 -2146762741 -2146762740 -2146762738 ]
+        [-2146762737 -2146762736 -2146762735 -2147221497 ]
+        [-2146762721 -2146762727 -2146762726 -2146762725 ]
+        [-2146762731 -2146762734 -2146959354 -2146959352 ]
+        [-2147090429 -2147090427 -2147090420 -1879048055 ]
+        [-1879048083 -1879048192 -1879048190 -1879048185 ]
+        [-1879048183 -1879048181 -1879048179 -1879048177 ]
+        [-1879048174 -1879048171 -1879048170 -1879048168 ]
+        [-1879048165 -1879048164 -1879048163 -1879048160 ]
+        [-1879048155 -1879048153 -1879048151 -1879048149 ]
+        [-1879048147 -1879048142 -1879048140 -1879048138 ]
+        [-1879048122 -1879048128 -1879048126 -1879048124 ]
+        [-1879048094 -1879048133 -1879048134 -1879048135 ]
+        [-1879048136 -1879048118 -1879048089 -1879048120 ]
+        [-1879048084 -1879048052 -1879048014 -1879048013 ]
+        [-1879048011 -2146762749 -1879048116 -1879048115 ]
+        [-1879048113 -1879048111 -1879048109 -1879048021 ]
+        [-1879048019 -1879048188 -1879048087 -1879048042 ]
+        [-1879048039 -1879048107 -1879048105 -1879048158 ]
+        [-1879048103 -1879048101 -1879048099 -1879048097 ]
+        [-1879048031 -1879048029 -1879048027 -1879048025 ]
+        [-1879048048 -1879048018 -1879048055 -2146762746 ]
+        [-2146762745 65577 -2146762742 -2146238463 ]
+        [-2146238461 -2146762723 -2146762722 -2146762720 ]
+      android.request.availableResultKeys (c000e): int32[142]
+        [0 1 2 3 ]
+        [65536 65537 65538 65539 ]
+        [65540 65541 65542 65567 ]
+        [65543 65545 65568 65546 ]
+        [65547 65548 65549 65570 ]
+        [65550 65551 65552 65553 ]
+        [65583 196608 262146 262149 ]
+        [393216 458752 458753 458754 ]
+        [458755 458756 458761 458757 ]
+        [458758 524288 524289 524290 ]
+        [524291 524296 524292 524297 ]
+        [655360 786433 786435 786441 ]
+        [851968 917504 917505 917506 ]
+        [917520 917521 917522 917523 ]
+        [917524 917525 917526 917527 ]
+        [917528 1048576 1114112 1114116 ]
+        [1114117 1114118 1114119 1114120 ]
+        [1114113 1114121 1114114 1114122 ]
+        [1114123 1114126 1114115 1114127 ]
+        [1114128 1245184 1245185 1245186 ]
+        [1245187 1310720 1441792 1507328 ]
+        [-2147483639 -2147221501 -2147221500 -2147221504 ]
+        [-2147221503 -2147418112 -2147090432 -2147090431 ]
+        [-2147090430 -2147090417 -2147090416 -2147090415 ]
+        [-2147090425 -2147090424 -2147090411 -2147090410 ]
+Failed to write while dumping service media.camera: Broken pipe
+        [-2147090409 -2146762750 -2146566142 -2146566141 ]
+        [-2146566139 -2147090419 -2146762739 -2146762738 ]
+        [-2146500606 65544 -2147287038 -2147287031 ]
+        [-2146959360 -2146697214 -2146762739 -2147221498 ]
+        [-2146762731 -2146762730 -2146762729 -2147483637 ]
+        [-1879048072 -2147352573 -2147090428 -2147090426 ]
+        [-2147090421 -1879048166 -1879048085 -1879048067 ]
+        [-1879048066 -1879048065 -1879048064 -1879048063 ]
+        [-1879048175 -1879048156 -1879048147 65577 ]
+        [-2146762742 -2146238463 -2146238461 -2146762723 ]
+        [-2146762722 -2146762720 ]
+      android.request.availableCharacteristicsKeys (c000f): int32[160]
+
+==================== AUDIO SERVICE SUMMARY ====================
+Audio event log: audio services lifecycle
+12-28 15:22:15:679 AudioService()
+
+Message handler (watch for unhandled messages):
+  Handler (com.android.server.audio.AudioService$AudioHandler) {75da3c4} @ 8832543
+    Looper (AudioService, tid 172) {85ca2ad}
+      (Total messages: 0, polling=true, quitting=false)
+
+MediaFocusControl dump time: 7:11:40 PM
+
+Audio Focus stack entries (last is top of stack):
+
+
+No external focus policy
+
+
+
+ Notify on duck:  true
+
+ In ring or call: false
+
+
+
+Audio event log: focus commands as seen by MediaFocusControl
+12-28 15:22:48:781 requestAudioFocus() from uid/pid 1000/3411 AA=USAGE_VOICE_COMMUNICATION/CONTENT_TYPE_SPEECH clientId=android.media.AudioManager@d106275com.transsion.smartpanel.SmartPanelService$a@977c20a callingPack=com.transsion.smartpanel req=2 flags=0x0 sdk=33
+12-28 15:26:04:495 requestAudioFocus() from uid/pid 10402/9349 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@6c5ca49org.chromium.content.browser.AudioFocusDelegate@34f8f4e callingPack=com.brave.browser req=1 flags=0x1 sdk=36
+12-28 15:28:18:548 abandonAudioFocus() from uid/pid 10402/9349 clientId=android.media.AudioManager@6c5ca49org.chromium.content.browser.AudioFocusDelegate@34f8f4e
+12-28 15:33:51:088 requestAudioFocus() from uid/pid 10152/8445 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@7024a0arko@ea88859 callingPack=com.google.android.youtube req=1 flags=0x0 sdk=37
+12-28 15:42:29:908 requestAudioFocus() from uid/pid 10168/1747 AA=USAGE_NOTIFICATION/CONTENT_TYPE_SONIFICATION clientId=android.media.AudioManager@408be52 callingPack=com.android.systemui req=3 flags=0x0 sdk=33
+12-28 15:42:31:566 abandonAudioFocus() from uid/pid 10168/1747 clientId=android.media.AudioManager@408be52
+12-28 17:57:50:907 requestAudioFocus() from uid/pid 10168/1747 AA=USAGE_NOTIFICATION/CONTENT_TYPE_SONIFICATION clientId=android.media.AudioManager@d18266c callingPack=com.android.systemui req=3 flags=0x0 sdk=33
+12-28 17:57:52:440 abandonAudioFocus() from uid/pid 10168/1747 clientId=android.media.AudioManager@d18266c
+12-28 17:58:50:413 requestAudioFocus() from uid/pid 10232/30659 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@1cfb27e callingPack=com.whatsapp req=2 flags=0x0 sdk=36
+12-28 17:58:58:599 abandonAudioFocus() from uid/pid 10232/30659 clientId=android.media.AudioManager@1cfb27e
+12-28 17:59:06:508 requestAudioFocus() from uid/pid 10232/30659 AA=USAGE_MEDIA/CONTENT_TYPE_UNKNOWN clientId=android.media.AudioManager@1cfb27e callingPack=com.whatsapp req=2 flags=0x0 sdk=36
+12-28 17:59:12:280 abandonAudioFocus() from uid/pid 10232/30659 clientId=android.media.AudioManager@1cfb27e
+12-28 18:12:51:293 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:12:52:885 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:12:54:314 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:12:56:897 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:12:59:295 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:06:671 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:06:708 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:09:354 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:09:371 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:10:193 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:10:221 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:11:465 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:11:484 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:13:087 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:13:13:629 abandonAudioFocus() from uid/pid 10401/26762 clientId=android.media.AudioManager@50eda76X.00Z9@b272877
+12-28 18:22:00:651 focus requester:android.media.AudioManager@7024a0arko@ea88859 in uid:10152 pack:com.google.android.youtube died
+12-28 19:06:41:921 requestAudioFocus() from uid/pid 10168/1747 AA=USAGE_NOTIFICATION/CONTENT_TYPE_SONIFICATION clientId=android.media.AudioManager@a53aba8 callingPack=com.android.systemui req=3 flags=0x0 sdk=33
+12-28 19:06:43:502 abandonAudioFocus() from uid/pid 10168/1747 clientId=android.media.AudioManager@a53aba8
+12-28 19:07:18:191 requestAudioFocus() from uid/pid 10168/1747 AA=USAGE_NOTIFICATION/CONTENT_TYPE_SONIFICATION clientId=android.media.AudioManager@442d8e0 callingPack=com.android.systemui req=3 flags=0x0 sdk=33
+12-28 19:07:19:629 abandonAudioFocus() from uid/pid 10168/1747 clientId=android.media.AudioManager@442d8e0
+Multi Audio Focus enabled :false
+
+Stream volumes (device: index)
+- STREAM_VOICE_CALL:
+   Muted: false
+   Muted Internally: false
+   Min: 1
+   Max: 15
+   streamVolume:15
+   Current: 1 (earpiece): 15, 2 (speaker): 11, 4 (headset): 12, 8 (headphone): 10, 20 (bt_sco_hs): 11, 40000000 (default): 11
+   Devices: earpiece(1)
+- STREAM_SYSTEM:
+   Muted: false
+   Muted Internally: false
+   Min: 0
+   Max: 15
+   streamVolume:15
+   Current: 1 (earpiece): 15, 2 (speaker): 15, 4 (headset): 8, 8 (headphone): 13, 20 (bt_sco_hs): 5, 80 (bt_a2dp): 5, 40000000 (default): 13
+   Devices: speaker(2)
+- STREAM_RING:
+   Muted: false
+   Muted Internally: false
+   Min: 0
+   Max: 15
+Failed to write while dumping service audio: Broken pipe
+

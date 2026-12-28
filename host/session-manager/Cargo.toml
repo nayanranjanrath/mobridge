@@ -1,0 +1,10 @@
+[package]
+name = "mobridge-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mobridge-session = { path = "../../crates/session" }
+mobridge-telemetry = { path = "../../crates/telemetry" }
+tokio.workspace = true

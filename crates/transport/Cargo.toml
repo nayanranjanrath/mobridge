@@ -1,0 +1,13 @@
+[package]
+name = "mobridge-transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mobridge-protocol = { path = "../protocol" }
+mobridge-security = { path = "../security" }
+thiserror.workspace = true
+bytes.workspace = true
+tokio.workspace = true
+serde.workspace = true

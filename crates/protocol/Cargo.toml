@@ -1,0 +1,10 @@
+[package]
+name = "mobridge-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+bytes.workspace = true
+serde.workspace = true
