@@ -10,6 +10,7 @@ dist/
 # CMake / Native builds
 native/windows/**/build/
 native/windows/**/build-nmake/
+native/windows/audio-sysvad/sysvad-src/
 *.obj
 *.exe
 *.pdb

@@ -58,6 +58,8 @@ class TriStreamUsbServer(
     private val context: Context,
     private val getDisplaySurface: () -> Surface?,
     private val onVideoFormatChanged: (Int, Int) -> Unit = { _, _ -> },
+    private val onCameraLensSynced: (String) -> Unit = {},
+    private val onDisplayConfigSynced: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
     private val onStatusUpdate: (String) -> Unit,
 ) {
     private val tag = "MoBridgeUSB"
@@ -65,11 +67,11 @@ class TriStreamUsbServer(
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
 
-    // Bounded priority outgoing queues (strictly capped to prevent unbounded RAM growth).
-    private val controlQ = LinkedBlockingDeque<MbpProtocol.Frame>(64)
-    private val audioQ = LinkedBlockingDeque<MbpProtocol.Frame>(24)
-    private val cameraQ = LinkedBlockingDeque<MbpProtocol.Frame>(96)
-    private val telemetryQ = LinkedBlockingDeque<MbpProtocol.Frame>(8)
+    // Bounded priority outgoing queues (strictly capped to prevent lag accumulation!).
+    private val controlQ = LinkedBlockingDeque<MbpProtocol.Frame>(32)
+    private val audioQ = LinkedBlockingDeque<MbpProtocol.Frame>(12)
+    private val cameraQ = LinkedBlockingDeque<MbpProtocol.Frame>(48) // Fits full 1080p IDR chunks safely
+    private val telemetryQ = LinkedBlockingDeque<MbpProtocol.Frame>(4)
 
     private val ctrlSeq = AtomicInteger(0)
     private val audioSeq = AtomicInteger(0)
@@ -89,6 +91,7 @@ class TriStreamUsbServer(
 
     // Active pipeline handles
     private var displayDecoder: MediaCodec? = null
+    private var displayDrainJob: Job? = null
     private val displayReasm = HashMap<Int, ByteArrayOutputStreamWithPts>()
     private var cameraDevice: CameraDevice? = null
     private var cameraSession: CameraCaptureSession? = null
@@ -102,6 +105,102 @@ class TriStreamUsbServer(
     private var activeCamConfig = "OFF"
     private var activeDispConfig = "OFF"
     private var activeAudioConfig = "OFF"
+    private var currentLens = "Rear"
+    private var currentCamWidth = 800
+    private var currentCamHeight = 480
+    private var currentCamFps = 30
+    private var currentCamBitrateKbps = 1200
+    private var currentCamSmoothFps = true
+    private var currentDispWidth = 1280
+    private var currentDispHeight = 720
+    private var currentDispFps = 30
+    private var currentDispBitrateKbps = 2500
+    private var currentMicRateHz = 48_000
+    private var currentMicChannels = 1
+    private var currentMicGainDb = 0
+    private var lastReport: DeviceCapabilityReport? = null
+    private var lastCamReq: JSONObject? = null
+    private var lastMicReq: JSONObject? = null
+
+    fun requestDisplayQuality(
+        width: Int = currentDispWidth,
+        height: Int = currentDispHeight,
+        fps: Int = currentDispFps,
+        bitrateKbps: Int = currentDispBitrateKbps,
+    ) {
+        currentDispWidth = width
+        currentDispHeight = height
+        currentDispFps = fps
+        currentDispBitrateKbps = bitrateKbps
+        val req = JSONObject().apply {
+            put("service", "DISPLAY")
+            put("width", width)
+            put("height", height)
+            put("fps", fps)
+            put("bitrate_kbps", bitrateKbps)
+        }
+        Log.i(tag, "Requesting Windows DISPLAY reconfig -> ${width}x${height}@${fps} ${bitrateKbps}kbps")
+        enqueueControl(0x23, req.toString().toByteArray(Charsets.UTF_8))
+    }
+
+    fun applyCameraConfig(
+        lens: String = currentLens,
+        width: Int = currentCamWidth,
+        height: Int = currentCamHeight,
+        fps: Int = currentCamFps,
+        bitrateKbps: Int = currentCamBitrateKbps,
+        smoothFps: Boolean = currentCamSmoothFps,
+    ) {
+        currentLens = if (lens.equals("Front", true)) "Front" else "Rear"
+        currentCamWidth = width
+        currentCamHeight = height
+        currentCamFps = fps
+        currentCamBitrateKbps = bitrateKbps
+        currentCamSmoothFps = smoothFps
+        val rep = lastReport ?: return
+        val req = JSONObject().apply {
+            put("service", "CAMERA")
+            put("lens", currentLens)
+            put("width", width)
+            put("height", height)
+            put("fps", fps)
+            put("bitrate_kbps", bitrateKbps)
+            put("smooth_fps", smoothFps)
+        }
+        Log.i(tag, "Reconfiguring CAMERA -> ${currentLens} ${width}x${height}@${fps} ${bitrateKbps}kbps smooth=$smoothFps")
+        scope.launch { startCameraNegotiated(req, rep) }
+    }
+
+    fun applyMicrophoneConfig(
+        sampleRateHz: Int = currentMicRateHz,
+        channels: Int = currentMicChannels,
+        gainDb: Int = currentMicGainDb,
+    ) {
+        currentMicRateHz = sampleRateHz
+        currentMicChannels = channels.coerceIn(1, 2)
+        currentMicGainDb = gainDb.coerceIn(-12, 12)
+        val rep = lastReport ?: return
+        val req = JSONObject().apply {
+            put("service", "MICROPHONE")
+            put("sample_rate_hz", currentMicRateHz)
+            put("channels", currentMicChannels)
+            put("gain_db", currentMicGainDb)
+        }
+        Log.i(tag, "Reconfiguring MICROPHONE -> ${currentMicRateHz}Hz ${currentMicChannels}ch gain=${currentMicGainDb}dB")
+        scope.launch { startAudioNegotiated(req, rep) }
+    }
+
+    fun switchCameraLens() {
+        val nextLens = if (currentLens.equals("Rear", true)) "Front" else "Rear"
+        applyCameraConfig(lens = nextLens)
+    }
+
+    fun currentCameraLens(): String = currentLens
+    fun currentCameraBitrateKbps(): Int = currentCamBitrateKbps
+    fun currentCameraFps(): Int = currentCamFps
+    fun currentMicGain(): Int = currentMicGainDb
+    fun currentMicRate(): Int = currentMicRateHz
+    fun currentMicChannels(): Int = currentMicChannels
 
     fun start(port: Int = 27183) {
         if (!running.compareAndSet(false, true)) return
@@ -142,6 +241,7 @@ class TriStreamUsbServer(
     private fun handleClient(socket: Socket) {
         resetCounters()
         val report = DeviceCapabilityProbe.collect(context)
+        lastReport = report
         Log.i(
             tag,
             "CAP_REPORT model=${report.model} enc=${report.avcEncoders.count { it.isHardwareAccelerated }} dec=${report.avcDecoders.count { it.isHardwareAccelerated }} cams=${report.cameras.size} ram=${report.totalRamMb}MB",
@@ -174,8 +274,8 @@ class TriStreamUsbServer(
         }
 
         // Priority writer coroutine: CONTROL (P0) -> AUDIO (P1) -> CAMERA (P2) -> TELEMETRY (P4)
+        // Coalesces [4B len][8B counter][ct] into one write and flushes immediately when drained.
         val emptyAad = ByteArray(0)
-        val hdr12 = ByteArray(12)
         val writerJob = scope.launch {
             while (isActive && sessionAlive.get()) {
                 val frame = controlQ.pollFirst()
@@ -185,12 +285,13 @@ class TriStreamUsbServer(
                 if (frame != null) {
                     runCatching {
                         val (counter, ct) = cipher.seal(emptyAad, frame.encode())
-                        val bb = ByteBuffer.wrap(hdr12).order(ByteOrder.LITTLE_ENDIAN)
+                        val pkt = ByteArray(12 + ct.size)
+                        val bb = ByteBuffer.wrap(pkt).order(ByteOrder.LITTLE_ENDIAN)
                         bb.putInt(ct.size)
                         bb.putLong(counter)
-                        outStream.write(hdr12)
-                        outStream.write(ct)
-                        if (controlQ.isEmpty() && audioQ.isEmpty()) {
+                        System.arraycopy(ct, 0, pkt, 12, ct.size)
+                        outStream.write(pkt)
+                        if (controlQ.isEmpty() && audioQ.isEmpty() && cameraQ.isEmpty()) {
                             outStream.flush()
                         }
                     }.onFailure {
@@ -328,6 +429,12 @@ class TriStreamUsbServer(
         val reqW = req.optInt("width", 1280)
         val reqH = req.optInt("height", 720)
         val reqFps = req.optInt("fps", 30)
+        val reqKbps = req.optInt("bitrate_kbps", currentDispBitrateKbps)
+        currentDispWidth = reqW
+        currentDispHeight = reqH
+        currentDispFps = reqFps
+        currentDispBitrateKbps = reqKbps
+        onDisplayConfigSynced(reqW, reqH, reqFps, reqKbps)
         val coded = DeviceCapabilityProbe.computeCodedDimensions(
             reqW, reqH, hwDec.widthAlignment, hwDec.heightAlignment,
         )
@@ -339,6 +446,8 @@ class TriStreamUsbServer(
                 coded.codedWidth,
                 coded.codedHeight,
             ).apply {
+                setInteger(MediaFormat.KEY_PRIORITY, 0) // Realtime priority
+                setInteger(MediaFormat.KEY_OPERATING_RATE, maxOf(reqFps * 2, 60))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
                 }
@@ -348,6 +457,44 @@ class TriStreamUsbServer(
             dec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
             dec.start()
             displayDecoder = dec
+            // Dedicated drain coroutine: renders decoded frames the INSTANT they complete (zero extra 33ms wait!).
+            displayDrainJob = scope.launch {
+                val info = MediaCodec.BufferInfo()
+                while (isActive && displayDecoder === dec) {
+                    val outIdx = runCatching { dec.dequeueOutputBuffer(info, 10_000) }.getOrDefault(-1)
+                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        val fmt = dec.outputFormat
+                        val fw = fmt.getInteger(MediaFormat.KEY_WIDTH)
+                        val fh = fmt.getInteger(MediaFormat.KEY_HEIGHT)
+                        val stride = if (fmt.containsKey(MediaFormat.KEY_STRIDE)) fmt.getInteger(MediaFormat.KEY_STRIDE) else -1
+                        val sliceH = if (fmt.containsKey(MediaFormat.KEY_SLICE_HEIGHT)) fmt.getInteger(MediaFormat.KEY_SLICE_HEIGHT) else -1
+                        val cropL = if (fmt.containsKey("crop-left")) fmt.getInteger("crop-left") else 0
+                        val cropT = if (fmt.containsKey("crop-top")) fmt.getInteger("crop-top") else 0
+                        val cropR = if (fmt.containsKey("crop-right")) fmt.getInteger("crop-right") else fw - 1
+                        val cropB = if (fmt.containsKey("crop-bottom")) fmt.getInteger("crop-bottom") else fh - 1
+                        val cf = if (fmt.containsKey(MediaFormat.KEY_COLOR_FORMAT)) fmt.getInteger(MediaFormat.KEY_COLOR_FORMAT) else -1
+                        val visW = cropR - cropL + 1
+                        val visH = cropB - cropT + 1
+                        Log.i(tag, "DISPLAY INFO_OUTPUT_FORMAT_CHANGED: raw=${fw}x${fh} visible=${visW}x${visH} stride=$stride sliceH=$sliceH crop=($cropL,$cropT,$cropR,$cropB) colorFmt=$cf")
+                        onVideoFormatChanged(visW, visH)
+                    } else if (outIdx >= 0) {
+                        // Drain any additional ready frame immediately — render only newest to prevent lag buildup.
+                        var latestIdx = outIdx
+                        while (true) {
+                            val nextIdx = runCatching { dec.dequeueOutputBuffer(info, 0) }.getOrDefault(-1)
+                            if (nextIdx >= 0) {
+                                runCatching { dec.releaseOutputBuffer(latestIdx, false) }
+                                displayFramesDecoded.incrementAndGet()
+                                latestIdx = nextIdx
+                            } else {
+                                break
+                            }
+                        }
+                        runCatching { dec.releaseOutputBuffer(latestIdx, true) }
+                        displayFramesDecoded.incrementAndGet()
+                    }
+                }
+            }
             onVideoFormatChanged(coded.visibleWidth, coded.visibleHeight)
             activeDispConfig = "${coded.visibleWidth}x${coded.visibleHeight}@$reqFps (${hwDec.name})"
             onStatusUpdate("Display: $activeDispConfig | Cam: $activeCamConfig | Mic: $activeAudioConfig")
@@ -383,7 +530,10 @@ class TriStreamUsbServer(
     private fun startCameraNegotiated(req: JSONObject, report: DeviceCapabilityReport) {
         val hwEnc = report.avcEncoders.firstOrNull { it.isHardwareAccelerated }
         val camMgr = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val wantedLens = req.optString("lens", "Rear")
+        val wantedLens = req.optString("lens", currentLens)
+        currentLens = if (wantedLens.equals("Front", true)) "Front" else "Rear"
+        onCameraLensSynced(currentLens)
+        lastCamReq = JSONObject(req.toString())
         val camSummary = report.cameras.firstOrNull {
             if (wantedLens.equals("Front", true)) it.lensFacing == "FRONT" else it.lensFacing == "REAR"
         } ?: report.cameras.firstOrNull()
@@ -400,10 +550,17 @@ class TriStreamUsbServer(
             return
         }
 
-        val targetW = req.optInt("width", 800)
-        val targetH = req.optInt("height", 480)
-        val targetFps = req.optInt("fps", 30)
-        val bitrateBps = req.optInt("bitrate_kbps", 900) * 1000
+        val targetW = req.optInt("width", currentCamWidth)
+        val targetH = req.optInt("height", currentCamHeight)
+        val targetFps = req.optInt("fps", currentCamFps)
+        val bitrateKbps = req.optInt("bitrate_kbps", currentCamBitrateKbps).coerceIn(250, 12_000)
+        val bitrateBps = bitrateKbps * 1000
+        val smoothFps = req.optBoolean("smooth_fps", currentCamSmoothFps)
+        currentCamWidth = targetW
+        currentCamHeight = targetH
+        currentCamFps = targetFps
+        currentCamBitrateKbps = bitrateKbps
+        currentCamSmoothFps = smoothFps
 
         val sizeOpt = DeviceCapabilityProbe.findBestSupportedSize(camSummary.sizes, targetW, targetH)
         if (sizeOpt == null) {
@@ -436,8 +593,16 @@ class TriStreamUsbServer(
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
                 setInteger(MediaFormat.KEY_FRAME_RATE, chosenFps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
                 setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+                setInteger(MediaFormat.KEY_PRIORITY, 0) // Realtime priority
+                setInteger(MediaFormat.KEY_OPERATING_RATE, chosenFps)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    setInteger(MediaFormat.KEY_LATENCY, 0)
+                }
             }
             val enc = MediaCodec.createByCodecName(hwEnc.name)
             enc.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -486,13 +651,21 @@ class TriStreamUsbServer(
                 }
             }
 
-            // Pick closest valid AE FPS range from device characteristics
+            // Honour user's Smooth FPS vs brighter Low-Light exposure preference dynamically.
             val ch = camMgr.getCameraCharacteristics(camSummary.cameraId)
             val aeRanges = ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: emptyArray()
-            val fpsRange = aeRanges.firstOrNull { it.lower == chosenFps && it.upper == chosenFps }
-                ?: aeRanges.firstOrNull { it.upper == chosenFps }
-                ?: aeRanges.maxByOrNull { it.upper }
-                ?: Range(15, 30)
+            val fpsRange = if (smoothFps) {
+                aeRanges.firstOrNull { it.lower == chosenFps && it.upper == chosenFps }
+                    ?: aeRanges.firstOrNull { it.lower in 15..24 && it.upper == chosenFps }
+                    ?: aeRanges.firstOrNull { it.upper == chosenFps }
+                    ?: aeRanges.maxByOrNull { it.upper }
+                    ?: Range(chosenFps, chosenFps)
+            } else {
+                aeRanges.firstOrNull { it.lower <= 15 && it.upper == chosenFps }
+                    ?: aeRanges.firstOrNull { it.upper == chosenFps }
+                    ?: aeRanges.maxByOrNull { it.upper }
+                    ?: Range(5, chosenFps)
+            }
 
             camMgr.openCamera(
                 camSummary.cameraId,
@@ -501,6 +674,10 @@ class TriStreamUsbServer(
                         cameraDevice = device
                         val reqBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                             addTarget(surface)
+                            set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                            set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                            set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                             set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange)
                         }
                         @Suppress("DEPRECATION")
@@ -567,7 +744,7 @@ class TriStreamUsbServer(
     }
 
     private fun startAudioNegotiated(req: JSONObject, report: DeviceCapabilityReport) {
-        val sampleRate = req.optInt("sample_rate_hz", 48_000)
+        val sampleRate = req.optInt("sample_rate_hz", currentMicRateHz)
             .takeIf { report.audio.sampleRatesHz.contains(it) }
             ?: report.audio.sampleRatesHz.firstOrNull()
             ?: run {
@@ -581,16 +758,27 @@ class TriStreamUsbServer(
                 )
                 return
             }
+        val reqChannels = req.optInt("channels", currentMicChannels)
+        val channels = if (reqChannels == 2 && report.audio.stereoSupported) 2 else 1
+        val gainDb = req.optInt("gain_db", currentMicGainDb).coerceIn(-12, 12)
+        currentMicRateHz = sampleRate
+        currentMicChannels = channels
+        currentMicGainDb = gainDb
+        lastMicReq = JSONObject(req.toString())
 
         stopAudio()
-        val sender = MicrophoneSender(sampleRateHz = sampleRate) { buf, len, ptsUs ->
+        val sender = MicrophoneSender(
+            sampleRateHz = sampleRate,
+            channels = channels,
+            gainDb = gainDb,
+        ) { buf, len, ptsUs ->
             val payload = ByteArray(16 + len)
             val bb = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
             bb.putLong(ptsUs)
             bb.putInt(sampleRate)
-            bb.put(1) // mono
-            bb.put(0) // PCM s16le
-            bb.putShort((len / 2).toShort())
+            bb.put(channels.toByte())
+            bb.put(gainDb.toByte()) // signed gain dB carried inline to Windows audio host!
+            bb.putShort((len / (2 * channels)).toShort())
             System.arraycopy(buf, 0, payload, 16, len)
 
             val frame = MbpProtocol.Frame(
@@ -611,7 +799,8 @@ class TriStreamUsbServer(
         runCatching {
             sender.start(scope)
             micSender = sender
-            activeAudioConfig = "${sampleRate}Hz mono PCM"
+            val chLabel = if (channels == 2) "stereo" else "mono"
+            activeAudioConfig = "${sampleRate}Hz $chLabel ${if (gainDb >= 0) "+" else ""}${gainDb}dB PCM"
             onStatusUpdate("Display: $activeDispConfig | Cam: $activeCamConfig | Mic: $activeAudioConfig")
             enqueueControl(
                 0x22,
@@ -619,7 +808,8 @@ class TriStreamUsbServer(
                     put("service", "MICROPHONE")
                     put("accepted", true)
                     put("sample_rate_hz", sampleRate)
-                    put("channels", 1)
+                    put("channels", channels)
+                    put("gain_db", gainDb)
                     put("codec", "PCM_S16LE")
                     put("compatibility", "RuntimeNegotiated")
                 }.toString().toByteArray(Charsets.UTF_8),
@@ -652,7 +842,7 @@ class TriStreamUsbServer(
 
         val bodyLen = payload.size - 22
         val entry = displayReasm.getOrPut(frameId) {
-            if (displayReasm.size > 4) displayReasm.clear()
+            if (displayReasm.size > 2) displayReasm.clear()
             ByteArrayOutputStreamWithPts(ptsUs, fragCount)
         }
         entry.chunks[fragIdx] = payload.copyOfRange(22, 22 + bodyLen)
@@ -662,7 +852,7 @@ class TriStreamUsbServer(
             val fullAu = entry.assemble() ?: return
             val dec = displayDecoder ?: return
             runCatching {
-                val inIdx = dec.dequeueInputBuffer(10_000)
+                val inIdx = dec.dequeueInputBuffer(5_000)
                 if (inIdx >= 0) {
                     val inBuf = dec.getInputBuffer(inIdx) ?: return@runCatching
                     inBuf.clear()
@@ -679,33 +869,8 @@ class TriStreamUsbServer(
                 } else {
                     Log.w(tag, "DISPLAY decoder input buffer unavailable (frameId=$frameId)")
                 }
-                val info = MediaCodec.BufferInfo()
-                while (true) {
-                    val outIdx = dec.dequeueOutputBuffer(info, 0)
-                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        val fmt = dec.outputFormat
-                        val fw = fmt.getInteger(MediaFormat.KEY_WIDTH)
-                        val fh = fmt.getInteger(MediaFormat.KEY_HEIGHT)
-                        val stride = if (fmt.containsKey(MediaFormat.KEY_STRIDE)) fmt.getInteger(MediaFormat.KEY_STRIDE) else -1
-                        val sliceH = if (fmt.containsKey(MediaFormat.KEY_SLICE_HEIGHT)) fmt.getInteger(MediaFormat.KEY_SLICE_HEIGHT) else -1
-                        val cropL = if (fmt.containsKey("crop-left")) fmt.getInteger("crop-left") else 0
-                        val cropT = if (fmt.containsKey("crop-top")) fmt.getInteger("crop-top") else 0
-                        val cropR = if (fmt.containsKey("crop-right")) fmt.getInteger("crop-right") else fw - 1
-                        val cropB = if (fmt.containsKey("crop-bottom")) fmt.getInteger("crop-bottom") else fh - 1
-                        val cf = if (fmt.containsKey(MediaFormat.KEY_COLOR_FORMAT)) fmt.getInteger(MediaFormat.KEY_COLOR_FORMAT) else -1
-                        val visW = cropR - cropL + 1
-                        val visH = cropB - cropT + 1
-                        Log.i(tag, "DISPLAY INFO_OUTPUT_FORMAT_CHANGED: raw=${fw}x${fh} visible=${visW}x${visH} stride=$stride sliceH=$sliceH crop=($cropL,$cropT,$cropR,$cropB) colorFmt=$cf")
-                        onVideoFormatChanged(visW, visH)
-                    } else if (outIdx >= 0) {
-                        dec.releaseOutputBuffer(outIdx, true)
-                        displayFramesDecoded.incrementAndGet()
-                    } else {
-                        break
-                    }
-                }
             }.onFailure { err ->
-                Log.e(tag, "DISPLAY decode error frameId=$frameId", err)
+                Log.e(tag, "DISPLAY decode input error frameId=$frameId", err)
             }
         }
     }
@@ -778,6 +943,8 @@ class TriStreamUsbServer(
     }
 
     private fun stopDisplay() {
+        displayDrainJob?.cancel()
+        displayDrainJob = null
         val dec = displayDecoder
         displayDecoder = null
         displayReasm.clear()

@@ -25,6 +25,8 @@ export type ThermalStatus =
   | 'EMERGENCY'
   | 'SHUTDOWN';
 
+export type DisplayScaleMode = 'Smart' | 'Full' | 'Fit';
+
 export interface DisplayConfig {
   preset: DisplayPreset;
   width: number;
@@ -32,6 +34,7 @@ export interface DisplayConfig {
   fps: number;
   bitrateKbps: number;
   adaptive: boolean;
+  scaleMode: DisplayScaleMode;
 }
 
 export interface CameraConfig {
@@ -43,11 +46,12 @@ export interface CameraConfig {
   bitrateKbps: number;
   bitratePreset: BitratePreset;
   autoQuality: boolean;
+  smoothFps: boolean;
   rotationDeg: 0 | 90 | 180 | 270;
 }
 
 export interface AudioConfig {
-  sampleRateHz: 48000;
+  sampleRateHz: 16000 | 44100 | 48000;
   channels: 1 | 2;
   codec: AudioCodec;
   gainDb: number;

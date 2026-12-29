@@ -1,0 +1,95 @@
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+Provider    = %ProviderName%
+ClassGUID   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+DriverVer   = 12/29/2026,1.0.0.0
+CatalogFile = mobridge_audio.cat
+PnpLockDown = 1
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+mobridge_audio.sys = 1
+
+[Manufacturer]
+%MfgName% = MoBridgeAudio,NTamd64.10.0...22000
+
+[MoBridgeAudio.NTamd64.10.0...22000]
+%DeviceDesc% = MoBridgeAudio_Install, ROOT\MoBridgeAudio
+
+[DestinationDirs]
+MoBridgeAudio.CopyList = 13 ; DriverStore directory (Universal INF compliant)
+
+[MoBridgeAudio.CopyList]
+mobridge_audio.sys
+
+[MoBridgeAudio_Install]
+Include   = ks.inf, wdmaudio.inf
+Needs     = KS.Registration, WDMAUDIO.Registration
+CopyFiles = MoBridgeAudio.CopyList
+AddReg    = MoBridgeAudio.AddReg
+
+[MoBridgeAudio_Install.Services]
+AddService = mobridge_audio, 0x00000002, MoBridgeAudio_Service_Inst
+
+[MoBridgeAudio_Service_Inst]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\mobridge_audio.sys
+
+[MoBridgeAudio.AddReg]
+HKR,,AssociatedFilters,,"wdmaud"
+HKR,,Driver,,mobridge_audio.sys
+HKR,Drivers,SubClasses,,"wave,mixer"
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\wave\wdmaud.drv,Description,,%DeviceDesc%
+HKR,Drivers\mixer\wdmaud.drv,Description,,%DeviceDesc%
+HKR,%MEDIA_CATEGORIES%\%MoBridgeMicGUID%,Name,,%MicFriendlyName%
+
+[MoBridgeAudio_Install.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Wave%,     MoBridge.I.Wave
+AddInterface = %KSCATEGORY_CAPTURE%,  %KSNAME_Wave%,     MoBridge.I.Wave
+AddInterface = %KSCATEGORY_REALTIME%, %KSNAME_Wave%,     MoBridge.I.Wave
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Topology%, MoBridge.I.Topo
+AddInterface = %KSCATEGORY_TOPOLOGY%, %KSNAME_Topology%, MoBridge.I.Topo
+
+[MoBridge.I.Wave]
+AddReg = MoBridge.I.Wave.AddReg
+
+[MoBridge.I.Wave.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%MicFriendlyName%
+
+[MoBridge.I.Topo]
+AddReg = MoBridge.I.Topo.AddReg
+
+[MoBridge.I.Topo.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%MicFriendlyName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_MICROPHONE%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Strings]
+ProviderName     = "MoBridge"
+MfgName          = "MoBridge Project"
+DiskName         = "MoBridge Virtual Audio Driver Disk"
+DeviceDesc       = "MobileBridge Microphone"
+ServiceDesc      = "MoBridge Virtual Microphone Driver"
+MicFriendlyName  = "MobileBridge Microphone"
+MoBridgeMicGUID  = "{A7F3C812-4D91-4B2E-9F64-2B8C5E1A7304}"
+MEDIA_CATEGORIES = "SYSTEM\CurrentControlSet\Control\MediaCategories"
+Proxy.CLSID      = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO    = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_CAPTURE  = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
+KSNAME_Wave         = "Wave"
+KSNAME_Topology     = "Topology"
+KSNODETYPE_MICROPHONE = "{DFF21BE1-F70F-11D0-B917-00A0C9223196}"
+PKEY_AudioEndpoint_Association = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"

@@ -244,11 +244,14 @@ impl EncryptedUsbTransport {
             // Note: pass empty AAD here or counter-bound nonce (cipher binds nonce salt + counter!).
             c.seal(&[], &plaintext)?
         };
-        let mut w = self.writer.lock().await;
+        // Coalesce [len][counter][ct] into one single syscall for minimum USB latency.
+        let mut pkt = Vec::with_capacity(12 + ct.len());
         let len = ct.len() as u32;
-        w.write_all(&len.to_le_bytes()).await?;
-        w.write_all(&counter.to_le_bytes()).await?;
-        w.write_all(&ct).await?;
+        pkt.extend_from_slice(&len.to_le_bytes());
+        pkt.extend_from_slice(&counter.to_le_bytes());
+        pkt.extend_from_slice(&ct);
+        let mut w = self.writer.lock().await;
+        w.write_all(&pkt).await?;
         self.counters
             .tx_bytes
             .fetch_add((12 + ct.len()) as u64, Ordering::Relaxed);

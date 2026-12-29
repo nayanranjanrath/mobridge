@@ -94,18 +94,49 @@ fn contains_idr(au: &[u8]) -> bool {
     false
 }
 
+fn arg_value(args: &[String], flag: &str) -> Option<String> {
+    args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
+}
+
+fn parse_res_preset(raw: &str, default_w: u16, default_h: u16) -> (u16, u16) {
+    match raw.to_ascii_lowercase().as_str() {
+        "360p" => (640, 360),
+        "480p" => (854, 480),
+        "720p" => (1280, 720),
+        "1080p" => (1920, 1080),
+        other => {
+            if let Some((w, h)) = other.split_once('x') {
+                if let (Ok(pw), Ok(ph)) = (w.parse::<u16>(), h.parse::<u16>()) {
+                    return (pw, ph);
+                }
+            }
+            (default_w, default_h)
+        }
+    }
+}
+
 fn spawn_live_mirror_reader(
     exe_path: &str,
+    out_w: u16,
+    out_h: u16,
+    fps: u16,
+    kbps: u32,
     duration_s: u64,
 ) -> (Child, tokio::sync::mpsc::Receiver<(Vec<u8>, bool)>) {
     let mut child = Command::new(exe_path)
-        .args(["1280", "720", "30", "2500", &(duration_s + 5).to_string()])
+        .args([
+            &out_w.to_string(),
+            &out_h.to_string(),
+            &fps.to_string(),
+            &kbps.to_string(),
+            &(duration_s + 5).to_string(),
+        ])
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
         .expect("failed to spawn desktop_mirror.exe");
     let mut stdout = child.stdout.take().expect("missing stdout pipe");
-    let (tx, rx) = tokio::sync::mpsc::channel::<(Vec<u8>, bool)>(8);
+    let (tx, rx) = tokio::sync::mpsc::channel::<(Vec<u8>, bool)>(2);
 
     std::thread::spawn(move || {
         let mut len_buf = [0u8; 4];
@@ -139,6 +170,63 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let live_mirror = args.iter().any(|a| a == "--live-mirror");
     let use_vcam = args.iter().any(|a| a == "--vcam");
+    let use_audio_bridge = args.iter().any(|a| a == "--audio-bridge");
+    let use_audio_monitor = args.iter().any(|a| a == "--audio-monitor");
+    let use_front_cam = args.iter().any(|a| a == "--front");
+    let low_light_cam = args.iter().any(|a| a == "--low-light");
+    let preferred_lens = if use_front_cam {
+        CameraLens::Front
+    } else {
+        CameraLens::Rear
+    };
+    let lens_str = if use_front_cam { "Front" } else { "Rear" };
+
+    // Service selection (`--services display` / `camera,mic` / `all`)
+    let svc_raw = arg_value(&args, "--services").unwrap_or_else(|| "all".into());
+    let svc_lc = svc_raw.to_ascii_lowercase();
+    let want_display = svc_lc == "all" || svc_lc.split(',').any(|s| s == "display");
+    let want_camera = svc_lc == "all" || svc_lc.split(',').any(|s| s == "camera" || s == "cam");
+    let want_mic = svc_lc == "all" || svc_lc.split(',').any(|s| s == "mic" || s == "microphone");
+    let single_service_display = want_display && !want_camera && !want_mic;
+
+    // Independent quality controls (all validated against phone's runtime CAP_REPORT!)
+    let (req_disp_w, req_disp_h) = arg_value(&args, "--display-res")
+        .map(|s| parse_res_preset(&s, 1280, 720))
+        .unwrap_or_else(|| {
+            if single_service_display {
+                (1920, 1080)
+            } else {
+                (1280, 720)
+            }
+        });
+    let req_disp_fps: u16 = arg_value(&args, "--display-fps")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let req_disp_kbps: u32 = arg_value(&args, "--display-kbps")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(if single_service_display { 4500 } else { 2500 });
+
+    let (req_cam_w, req_cam_h) = arg_value(&args, "--cam-res")
+        .map(|s| parse_res_preset(&s, 854, 480))
+        .unwrap_or((800, 480));
+    let req_cam_fps: u16 = arg_value(&args, "--cam-fps")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let req_cam_kbps: u32 = arg_value(&args, "--cam-kbps")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1200);
+
+    let req_mic_rate: u32 = arg_value(&args, "--mic-rate")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(48_000);
+    let req_mic_channels: u8 = arg_value(&args, "--mic-channels")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    let req_mic_gain_db: i8 = arg_value(&args, "--mic-gain-db")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+        .clamp(-12, 12);
+
     let source_path = args
         .get(1)
         .filter(|a| !a.starts_with("--"))
@@ -150,8 +238,16 @@ async fn main() {
                 "tools/display-test-gen/sample_720p30.h264".into()
             }
         });
-    let duration_s: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(20);
-    let port: u16 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(27183);
+    let duration_s: u64 = args
+        .get(2)
+        .filter(|a| !a.starts_with("--"))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(20);
+    let port: u16 = args
+        .get(3)
+        .filter(|a| !a.starts_with("--"))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(27183);
 
     println!("=== MoBridge Phase 2 Tri-Stream USB-Only PoC ===");
     println!("Transport: ADB_USB_PROTOTYPE (127.0.0.1:{port} — zero Wi-Fi)");
@@ -164,7 +260,7 @@ async fn main() {
         }
     );
 
-    let file_aus = if !live_mirror {
+    let file_aus = if !live_mirror && want_display {
         let raw_h264 = std::fs::read(&source_path).expect("failed to read sample H.264 file");
         let parsed = split_annexb_aus(&raw_h264);
         assert!(!parsed.is_empty(), "No H.264 access units in {source_path}");
@@ -237,23 +333,80 @@ async fn main() {
         report.battery_charging
     );
 
-    let disp_ack = select_display_profile(&report, 1280, 720, 30, 2500);
-    let cam_ack = select_camera_profile(&report, CameraLens::Rear, 800, 480, 30, 900, false);
-    assert!(
-        disp_ack.accepted,
-        "Display unsupported: {:?}",
-        disp_ack.error
-    );
-    assert!(cam_ack.accepted, "Camera unsupported: {:?}", cam_ack.error);
-    let disp_cfg = disp_ack.actual.unwrap();
-    let cam_cfg = cam_ack.actual.unwrap();
+    println!("Services requested: display={want_display} camera={want_camera} mic={want_mic}");
+    if single_service_display {
+        println!("Single-service Display headroom active: requesting {req_disp_w}x{req_disp_h}@{req_disp_fps} ({req_disp_kbps} kbps)");
+    }
 
     let mut cseq = 1u32;
-    for req in [
-        json!({"service": "DISPLAY", "width": disp_cfg.visible_width, "height": disp_cfg.visible_height, "fps": disp_cfg.fps}),
-        json!({"service": "CAMERA", "lens": "Rear", "width": cam_cfg.visible_width, "height": cam_cfg.visible_height, "fps": cam_cfg.fps, "bitrate_kbps": 900}),
-        json!({"service": "MICROPHONE", "sample_rate_hz": 48000, "channels": 1}),
-    ] {
+    let disp_cfg_opt = if want_display {
+        let disp_ack =
+            select_display_profile(&report, req_disp_w, req_disp_h, req_disp_fps, req_disp_kbps);
+        assert!(
+            disp_ack.accepted,
+            "Display unsupported: {:?}",
+            disp_ack.error
+        );
+        let cfg = disp_ack.actual.unwrap();
+        let req = json!({"service": "DISPLAY", "width": cfg.visible_width, "height": cfg.visible_height, "fps": cfg.fps, "bitrate_kbps": cfg.bitrate_kbps});
+        let f = Frame::new(
+            ChannelId::Control,
+            ControlMsgType::ServiceStart as u8,
+            flags::PRIORITY,
+            cseq,
+            Bytes::from(serde_json::to_vec(&req).unwrap()),
+        )
+        .unwrap();
+        cseq += 1;
+        transport.send_frame(&f).await.unwrap();
+        Some(cfg)
+    } else {
+        None
+    };
+
+    if want_camera {
+        let cam_ack = select_camera_profile(
+            &report,
+            preferred_lens,
+            req_cam_w,
+            req_cam_h,
+            req_cam_fps,
+            req_cam_kbps,
+            false,
+        );
+        assert!(cam_ack.accepted, "Camera unsupported: {:?}", cam_ack.error);
+        let cfg = cam_ack.actual.unwrap();
+        if let Some(w) = &cam_ack.warning {
+            println!("  [NEGOTIATION NOTE] CAMERA: {w}");
+        }
+        let req = json!({
+            "service": "CAMERA",
+            "lens": lens_str,
+            "width": cfg.visible_width,
+            "height": cfg.visible_height,
+            "fps": cfg.fps,
+            "bitrate_kbps": cfg.bitrate_kbps,
+            "smooth_fps": !low_light_cam,
+        });
+        let f = Frame::new(
+            ChannelId::Control,
+            ControlMsgType::ServiceStart as u8,
+            flags::PRIORITY,
+            cseq,
+            Bytes::from(serde_json::to_vec(&req).unwrap()),
+        )
+        .unwrap();
+        cseq += 1;
+        transport.send_frame(&f).await.unwrap();
+    }
+
+    if want_mic {
+        let req = json!({
+            "service": "MICROPHONE",
+            "sample_rate_hz": req_mic_rate,
+            "channels": req_mic_channels,
+            "gain_db": req_mic_gain_db,
+        });
         let f = Frame::new(
             ChannelId::Control,
             ControlMsgType::ServiceStart as u8,
@@ -267,13 +420,24 @@ async fn main() {
     }
 
     let mut mirror_child_rx = if live_mirror {
-        Some(spawn_live_mirror_reader(&source_path, duration_s))
+        if let Some(ref cfg) = disp_cfg_opt {
+            Some(spawn_live_mirror_reader(
+                &source_path,
+                cfg.visible_width,
+                cfg.visible_height,
+                cfg.fps,
+                cfg.bitrate_kbps,
+                duration_s,
+            ))
+        } else {
+            None
+        }
     } else {
         None
     };
 
     // Optional live Virtual Camera feeder (`--vcam`): reassembles Ch2 H.264 AUs and pipes to mobridge_cam_host.exe
-    let mut vcam_child = if use_vcam {
+    let mut vcam_child = if use_vcam && want_camera {
         let exe = "native/windows/camera-source/build/Release/mobridge_cam_host.exe";
         let child = Command::new(exe)
             .arg("--stdin-h264")
@@ -286,6 +450,25 @@ async fn main() {
         None
     };
     let mut vcam_stdin = vcam_child.as_mut().and_then(|c| c.stdin.take());
+
+    // Optional Phase 4 Audio Shared-Memory Ring feeder (`--audio-bridge` / `--audio-monitor`)
+    let mut audio_child = if (use_audio_bridge || use_audio_monitor) && want_mic {
+        let exe = "native/windows/audio-bridge/build/Release/mobridge_audio_host.exe";
+        let mut cmd = Command::new(exe);
+        cmd.arg("--stdin-pcm");
+        if use_audio_monitor {
+            cmd.arg("--monitor");
+        }
+        let child = cmd
+            .stdin(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("failed to spawn mobridge_audio_host.exe");
+        Some(child)
+    } else {
+        None
+    };
+    let mut audio_stdin = audio_child.as_mut().and_then(|c| c.stdin.take());
     let mut cam_reasm = std::collections::HashMap::<u32, Vec<Option<Vec<u8>>>>::new();
 
     let mut acks = std::collections::HashMap::<String, Value>::new();
@@ -306,9 +489,13 @@ async fn main() {
     let start = Instant::now();
     let deadline = start + Duration::from_secs(duration_s);
     let mut next_disp_tick = start;
-    let frame_period = Duration::from_micros(33_333);
+    let (mut disp_w_meta, mut disp_h_meta, disp_fps_meta) = disp_cfg_opt
+        .as_ref()
+        .map(|c| (c.visible_width, c.visible_height, c.fps))
+        .unwrap_or((1280, 720, 30));
+    let mut frame_period = Duration::from_micros(1_000_000 / disp_fps_meta.max(1) as u64);
 
-    println!("\n--- Streaming all 3 pipelines concurrently over USB ---");
+    println!("\n--- Streaming requested pipelines concurrently over USB ---");
     while Instant::now() < deadline {
         if acks.get("DISPLAY").and_then(|v| v["accepted"].as_bool()) == Some(true) {
             if let Some((_, ref mut rx)) = mirror_child_rx {
@@ -318,8 +505,8 @@ async fn main() {
                         ChannelId::Display,
                         disp_fid,
                         pts_us,
-                        1280,
-                        720,
+                        disp_w_meta,
+                        disp_h_meta,
                         0,
                         is_key,
                         &au,
@@ -336,7 +523,7 @@ async fn main() {
                     display_frames_sent += 1;
                     display_bytes_sent += au.len() as u64;
                 }
-            } else if Instant::now() >= next_disp_tick {
+            } else if !file_aus.is_empty() && Instant::now() >= next_disp_tick {
                 let au = &file_aus[(display_frames_sent as usize) % file_aus.len()];
                 let is_key = contains_idr(au);
                 let pts_us = start.elapsed().as_micros() as u64;
@@ -344,8 +531,8 @@ async fn main() {
                     ChannelId::Display,
                     disp_fid,
                     pts_us,
-                    1280,
-                    720,
+                    disp_w_meta,
+                    disp_h_meta,
                     0,
                     is_key,
                     au,
@@ -363,7 +550,7 @@ async fn main() {
             }
         }
 
-        match tokio::time::timeout(Duration::from_millis(8), rx_rx.recv()).await {
+        match tokio::time::timeout(Duration::from_millis(2), rx_rx.recv()).await {
             Ok(Some(Ok(frame))) => match frame.header.channel {
                 ChannelId::Control
                     if frame.header.msg_type == ControlMsgType::ServiceState as u8 =>
@@ -372,6 +559,65 @@ async fn main() {
                         let svc = v["service"].as_str().unwrap_or("?").to_string();
                         println!("  [NEGOTIATED ACK] {svc}: {v}");
                         acks.insert(svc, v);
+                    }
+                }
+                ChannelId::Control
+                    if frame.header.msg_type == ControlMsgType::ServiceReconfig as u8 =>
+                {
+                    if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
+                        if v["service"].as_str() == Some("DISPLAY") {
+                            let rw = v["width"].as_u64().unwrap_or(1280) as u16;
+                            let rh = v["height"].as_u64().unwrap_or(720) as u16;
+                            let rfps = v["fps"].as_u64().unwrap_or(30) as u16;
+                            let rkbps = v["bitrate_kbps"].as_u64().unwrap_or(2500) as u32;
+                            let ack = select_display_profile(&report, rw, rh, rfps, rkbps);
+                            if let Some(cfg) = ack.actual {
+                                println!(
+                                    "  [DISPLAY RECONFIG] Switching live -> {}x{}@{} ({} kbps) [Cam & Mic stay active!]",
+                                    cfg.visible_width, cfg.visible_height, cfg.fps, cfg.bitrate_kbps
+                                );
+                                if let Some((mut old_child, _)) = mirror_child_rx.take() {
+                                    let _ = old_child.kill();
+                                    let _ = old_child.wait();
+                                }
+                                disp_w_meta = cfg.visible_width;
+                                disp_h_meta = cfg.visible_height;
+                                frame_period =
+                                    Duration::from_micros(1_000_000 / cfg.fps.max(1) as u64);
+                                let req = json!({
+                                    "service": "DISPLAY",
+                                    "width": cfg.visible_width,
+                                    "height": cfg.visible_height,
+                                    "fps": cfg.fps,
+                                    "bitrate_kbps": cfg.bitrate_kbps,
+                                });
+                                let f = Frame::new(
+                                    ChannelId::Control,
+                                    ControlMsgType::ServiceStart as u8,
+                                    flags::PRIORITY,
+                                    cseq,
+                                    Bytes::from(serde_json::to_vec(&req).unwrap()),
+                                )
+                                .unwrap();
+                                cseq += 1;
+                                let _ = transport.send_frame(&f).await;
+                                if live_mirror {
+                                    let rem_s = deadline
+                                        .saturating_duration_since(Instant::now())
+                                        .as_secs();
+                                    mirror_child_rx = Some(spawn_live_mirror_reader(
+                                        &source_path,
+                                        cfg.visible_width,
+                                        cfg.visible_height,
+                                        cfg.fps,
+                                        cfg.bitrate_kbps,
+                                        rem_s.max(5),
+                                    ));
+                                }
+                            } else {
+                                println!("  [DISPLAY RECONFIG REJECTED] {:?}", ack.error);
+                            }
+                        }
                     }
                 }
                 ChannelId::Camera => {
@@ -387,7 +633,7 @@ async fn main() {
                             u16::from_le_bytes(frame.payload[18..20].try_into().unwrap()) as usize;
                         let fcnt = u16::from_le_bytes(frame.payload[20..22].try_into().unwrap())
                             .max(1) as usize;
-                        if cam_reasm.len() > 4 {
+                        if cam_reasm.len() > 2 {
                             cam_reasm.clear();
                         }
                         let slots = cam_reasm.entry(fid).or_insert_with(|| vec![None; fcnt]);
@@ -434,8 +680,20 @@ async fn main() {
                     last_audio_at = Some(now);
                     audio_packets += 1;
                     if frame.payload.len() > 16 {
+                        let sr = u32::from_le_bytes(frame.payload[8..12].try_into().unwrap());
+                        let ch_cnt = frame.payload[12];
+                        let gain_db_byte = frame.payload[13];
                         let pcm = &frame.payload[16..];
                         audio_bytes += pcm.len() as u64;
+                        if let Some(ref mut w) = audio_stdin {
+                            let len_le = (pcm.len() as u32).to_le_bytes();
+                            let sr_le = sr.to_le_bytes();
+                            let _ = w.write_all(&len_le);
+                            let _ = w.write_all(&sr_le);
+                            let _ = w.write_all(&[ch_cnt, gain_db_byte]);
+                            let _ = w.write_all(pcm);
+                            let _ = w.flush();
+                        }
                         let mut sq = 0.0f64;
                         let samples = pcm.len() / 2;
                         for s in 0..samples {
@@ -478,6 +736,10 @@ async fn main() {
     if let Some(mut child) = vcam_child {
         let _ = child.wait();
     }
+    drop(audio_stdin);
+    if let Some(mut child) = audio_child {
+        let _ = child.wait();
+    }
 
     let stop_frame = Frame::new(
         ChannelId::Control,
@@ -514,13 +776,15 @@ async fn main() {
         stats.rx_bytes as f64 / 1e6
     );
 
-    let all_ok = phone_disp_dec > 0 && cam_frames > 0 && audio_packets > 0;
+    let all_ok = (!want_display || phone_disp_dec > 0)
+        && (!want_camera || cam_frames > 0)
+        && (!want_mic || audio_packets > 0);
     println!(
         "RESULT: {}",
         if all_ok {
-            "PASS — ALL THREE STREAMS ACTIVE SIMULTANEOUSLY OVER USB"
+            "PASS — ALL REQUESTED STREAMS ACTIVE OVER USB"
         } else {
-            "FAIL — NOT ALL THREE STREAMS CONFIRMED"
+            "FAIL — NOT ALL REQUESTED STREAMS CONFIRMED"
         }
     );
     if !all_ok {

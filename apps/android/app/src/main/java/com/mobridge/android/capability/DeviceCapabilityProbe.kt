@@ -307,8 +307,12 @@ object DeviceCapabilityProbe {
             ) > 0
         }
 
+        val rawModel = Build.MODEL.trim()
+        val rawMfr = Build.MANUFACTURER.trim()
+        val cleanModel = if (rawModel.startsWith(rawMfr, ignoreCase = true)) rawModel else "$rawMfr $rawModel"
+
         return DeviceCapabilityReport(
-            model = "${Build.MANUFACTURER} ${Build.MODEL}",
+            model = cleanModel,
             androidRelease = Build.VERSION.RELEASE,
             sdkInt = Build.VERSION.SDK_INT,
             totalRamMb = memInfo.totalMem / (1024 * 1024),

@@ -10,6 +10,7 @@
 #include <mferror.h>
 #include <ks.h>
 #include <ksmedia.h>
+#include <ksproxy.h>
 #include <wrl.h>
 #include <sddl.h>
 
@@ -74,9 +75,9 @@ static HRESULT create_nv12_media_type(uint32_t w, uint32_t h, uint32_t fps, IMFM
 class MoBridgeCamSource;
 
 // ---------------------------------------------------------------------------
-// IMFMediaStream2 + IMFGetService implementation
+// IMFMediaStream2 + IMFGetService + IKsControl implementation
 // ---------------------------------------------------------------------------
-class MoBridgeCamStream final : public IMFMediaStream2, public IMFGetService {
+class MoBridgeCamStream final : public IMFMediaStream2, public IMFGetService, public IKsControl {
 public:
     MoBridgeCamStream(MoBridgeCamSource* parent, IMFStreamDescriptor* sd)
         : m_parent(parent), m_sd(sd) {
@@ -115,6 +116,7 @@ public:
         m_active = true;
         m_state = MF_STREAM_STATE_RUNNING;
         m_tick = 0;
+        m_nextPtsHns = MFGetSystemTime();
         m_evq->QueueEventParamVar(MEStreamStarted, GUID_NULL, S_OK, varStart);
         LeaveCriticalSection(&m_cs);
     }
@@ -138,6 +140,11 @@ public:
         }
         if (riid == __uuidof(IMFGetService)) {
             *ppv = static_cast<IMFGetService*>(this);
+            AddRef();
+            return S_OK;
+        }
+        if (riid == __uuidof(IKsControl)) {
+            *ppv = static_cast<IKsControl*>(this);
             AddRef();
             return S_OK;
         }
@@ -169,6 +176,30 @@ public:
     }
 
     STDMETHODIMP RequestSample(IUnknown* pToken) override {
+        LONGLONG wait_hns = 0;
+        EnterCriticalSection(&m_cs);
+        if (m_shutdown) { LeaveCriticalSection(&m_cs); return MF_E_SHUTDOWN; }
+        if (!m_active)  { LeaveCriticalSection(&m_cs); return MF_E_INVALIDREQUEST; }
+
+        // Pace output cleanly to ~30 FPS (33.33 ms) without holding m_cs during sleep!
+        const LONGLONG kFrameDurHns = 333333LL;
+        LONGLONG now_hns = MFGetSystemTime();
+        if (m_nextPtsHns < now_hns - kFrameDurHns * 3) {
+            m_nextPtsHns = now_hns;
+        }
+        if (m_nextPtsHns > now_hns) {
+            wait_hns = m_nextPtsHns - now_hns;
+        }
+        LONGLONG sample_pts = m_nextPtsHns;
+        m_nextPtsHns += kFrameDurHns;
+        LeaveCriticalSection(&m_cs);
+
+        if (wait_hns > 0) {
+            DWORD ms = (DWORD)((wait_hns + 9999) / 10000);
+            if (ms > 40) ms = 40;
+            if (ms > 0) Sleep(ms);
+        }
+
         EnterCriticalSection(&m_cs);
         if (m_shutdown) { LeaveCriticalSection(&m_cs); return MF_E_SHUTDOWN; }
         if (!m_active)  { LeaveCriticalSection(&m_cs); return MF_E_INVALIDREQUEST; }
@@ -248,9 +279,9 @@ public:
         ComPtr<IMFSample> sample;
         MFCreateSample(&sample);
         sample->AddBuffer(buf.Get());
-        LONGLONG now_hns = MFGetSystemTime();
-        sample->SetSampleTime(now_hns);
-        sample->SetSampleDuration(10000000LL / 30);
+        sample->SetSampleTime(sample_pts);
+        sample->SetSampleDuration(kFrameDurHns);
+        sample->SetUINT32(MFSampleExtension_CleanPoint, TRUE);
         if (pToken) sample->SetUnknown(MFSampleExtension_Token, pToken);
         m_tick++;
 
@@ -262,8 +293,21 @@ public:
     // IMFMediaStream2
     STDMETHODIMP SetStreamState(MF_STREAM_STATE st) override {
         EnterCriticalSection(&m_cs);
+        if (m_shutdown) { LeaveCriticalSection(&m_cs); return MF_E_SHUTDOWN; }
+        const MF_STREAM_STATE prev = m_state;
         m_state = st;
-        m_active = (st == MF_STREAM_STATE_RUNNING);
+        if (st == MF_STREAM_STATE_RUNNING) {
+            m_active = true;
+            m_nextPtsHns = MFGetSystemTime();
+            if (prev != MF_STREAM_STATE_RUNNING && m_evq) {
+                m_evq->QueueEventParamVar(MEStreamStarted, GUID_NULL, S_OK, nullptr);
+            }
+        } else {
+            m_active = false;
+            if (prev == MF_STREAM_STATE_RUNNING && m_evq) {
+                m_evq->QueueEventParamVar(MEStreamStopped, GUID_NULL, S_OK, nullptr);
+            }
+        }
         LeaveCriticalSection(&m_cs);
         return S_OK;
     }
@@ -279,6 +323,23 @@ public:
         if (!ppvObject) return E_POINTER;
         *ppvObject = nullptr;
         return MF_E_UNSUPPORTED_SERVICE;
+    }
+
+    // IKsControl
+    STDMETHODIMP KsProperty(PKSPROPERTY prop, ULONG propLen, LPVOID data, ULONG dataLen, ULONG* bytesRet) override {
+        (void)prop; (void)propLen; (void)data; (void)dataLen;
+        if (bytesRet) *bytesRet = 0;
+        return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
+    }
+    STDMETHODIMP KsMethod(PKSMETHOD method, ULONG methodLen, LPVOID data, ULONG dataLen, ULONG* bytesRet) override {
+        (void)method; (void)methodLen; (void)data; (void)dataLen;
+        if (bytesRet) *bytesRet = 0;
+        return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
+    }
+    STDMETHODIMP KsEvent(PKSEVENT evt, ULONG evtLen, LPVOID data, ULONG dataLen, ULONG* bytesRet) override {
+        (void)evt; (void)evtLen; (void)data; (void)dataLen;
+        if (bytesRet) *bytesRet = 0;
+        return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
     }
 
     IMFAttributes* StreamAttrs() const { return m_attrs.Get(); }
@@ -320,6 +381,7 @@ private:
     bool m_active = false;
     bool m_shutdown = false;
     uint64_t m_tick = 0;
+    LONGLONG m_nextPtsHns = 0;
 
     HANDLE m_hFile = INVALID_HANDLE_VALUE;
     HANDLE m_hMap = nullptr;
@@ -327,9 +389,13 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// IMFMediaSourceEx + IMFGetService implementation
+// IMFMediaSourceEx + IMFGetService + IKsControl + IMFSampleAllocatorControl
 // ---------------------------------------------------------------------------
-class MoBridgeCamSource final : public IMFMediaSourceEx, public IMFGetService {
+class MoBridgeCamSource final
+    : public IMFMediaSourceEx,
+      public IMFGetService,
+      public IKsControl,
+      public IMFSampleAllocatorControl {
 public:
     MoBridgeCamSource() {
         g_dllRefs.fetch_add(1);
@@ -386,6 +452,16 @@ public:
             AddRef();
             return S_OK;
         }
+        if (riid == __uuidof(IKsControl)) {
+            *ppv = static_cast<IKsControl*>(this);
+            AddRef();
+            return S_OK;
+        }
+        if (riid == __uuidof(IMFSampleAllocatorControl)) {
+            *ppv = static_cast<IMFSampleAllocatorControl*>(this);
+            AddRef();
+            return S_OK;
+        }
         *ppv = nullptr;
         return E_NOINTERFACE;
     }
@@ -415,14 +491,23 @@ public:
         return m_pd->Clone(ppPD);
     }
     STDMETHODIMP Start(IMFPresentationDescriptor* pd, const GUID* pTimeFmt, const PROPVARIANT* varStart) override {
-        (void)pd; (void)pTimeFmt;
+        (void)pTimeFmt;
         EnterCriticalSection(&m_cs);
         if (m_shutdown) { LeaveCriticalSection(&m_cs); return MF_E_SHUTDOWN; }
-        // Emit MENewStream on first start and MEUpdatedStream on subsequent Stop->Start cycles.
-        const MediaEventType streamEvt = m_streamAnnounced ? MEUpdatedStream : MENewStream;
-        m_streamAnnounced = true;
-        m_evq->QueueEventParamUnk(streamEvt, GUID_NULL, S_OK, static_cast<IMFMediaStream*>(m_stream));
-        m_stream->Start(varStart);
+        BOOL selected = TRUE;
+        if (pd) {
+            ComPtr<IMFStreamDescriptor> sd;
+            if (SUCCEEDED(pd->GetStreamDescriptorByIndex(0, &selected, &sd))) {
+                // Honour caller's stream selection flag cleanly.
+            }
+        }
+        if (selected) {
+            // Emit MENewStream on first start and MEUpdatedStream on subsequent Stop->Start cycles.
+            const MediaEventType streamEvt = m_streamAnnounced ? MEUpdatedStream : MENewStream;
+            m_streamAnnounced = true;
+            m_evq->QueueEventParamUnk(streamEvt, GUID_NULL, S_OK, static_cast<IMFMediaStream*>(m_stream));
+            m_stream->Start(varStart);
+        }
         m_evq->QueueEventParamVar(MESourceStarted, GUID_NULL, S_OK, varStart);
         LeaveCriticalSection(&m_cs);
         return S_OK;
@@ -467,6 +552,36 @@ public:
         if (!ppvObject) return E_POINTER;
         *ppvObject = nullptr;
         return MF_E_UNSUPPORTED_SERVICE;
+    }
+
+    // IKsControl (required by Windows Camera UWP / Frame Server property queries)
+    STDMETHODIMP KsProperty(PKSPROPERTY prop, ULONG propLen, LPVOID data, ULONG dataLen, ULONG* bytesRet) override {
+        (void)prop; (void)propLen; (void)data; (void)dataLen;
+        if (bytesRet) *bytesRet = 0;
+        return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
+    }
+    STDMETHODIMP KsMethod(PKSMETHOD method, ULONG methodLen, LPVOID data, ULONG dataLen, ULONG* bytesRet) override {
+        (void)method; (void)methodLen; (void)data; (void)dataLen;
+        if (bytesRet) *bytesRet = 0;
+        return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
+    }
+    STDMETHODIMP KsEvent(PKSEVENT evt, ULONG evtLen, LPVOID data, ULONG dataLen, ULONG* bytesRet) override {
+        (void)evt; (void)evtLen; (void)data; (void)dataLen;
+        if (bytesRet) *bytesRet = 0;
+        return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
+    }
+
+    // IMFSampleAllocatorControl (matches Microsoft SimpleMediaSource contract)
+    STDMETHODIMP SetDefaultAllocator(DWORD dwOutputStreamID, IUnknown* pAllocator) override {
+        (void)dwOutputStreamID; (void)pAllocator;
+        return S_OK;
+    }
+    STDMETHODIMP GetAllocatorUsage(DWORD dwOutputStreamID, DWORD* pdwInputStreamID, MFSampleAllocatorUsage* peUsage) override {
+        if (!pdwInputStreamID || !peUsage) return E_POINTER;
+        if (dwOutputStreamID != 0) return MF_E_INVALIDSTREAMNUMBER;
+        *pdwInputStreamID = 0;
+        *peUsage = MFSampleAllocatorUsage_DoesNotAllocate;
+        return S_OK;
     }
 
 private:

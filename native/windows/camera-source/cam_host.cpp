@@ -13,6 +13,8 @@
 #include <mftransform.h>
 #include <mfvirtualcamera.h>
 #include <mferror.h>
+#include <strmif.h>
+#include <codecapi.h>
 #include <sddl.h>
 #include <wrl/client.h>
 
@@ -32,6 +34,8 @@
 #pragma comment(lib, "mfuuid.lib")
 #pragma comment(lib, "mfsensorgroup.lib")
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
+#pragma comment(lib, "strmiids.lib")
 #pragma comment(lib, "advapi32.lib")
 
 using Microsoft::WRL::ComPtr;
@@ -226,6 +230,20 @@ static void run_stdin_h264(SharedCameraRing* ring) {
     for (UINT32 i = 0; i < count; ++i) acts[i]->Release();
     CoTaskMemFree(acts);
 
+    // CRITICAL for low latency: disable internal H.264 DPB/reordering frame buffer (cuts 250-500 ms!).
+    ComPtr<IMFAttributes> dec_attrs;
+    if (SUCCEEDED(dec->GetAttributes(&dec_attrs))) {
+        HRESULT lhr = dec_attrs->SetUINT32(MF_LOW_LATENCY, TRUE);
+        std::fprintf(stderr, "[cam_host] Decoder MF_LOW_LATENCY hr=0x%08lX\n", lhr);
+    }
+    ComPtr<ICodecAPI> dec_api;
+    if (SUCCEEDED(dec.As(&dec_api))) {
+        VARIANT v; VariantInit(&v);
+        v.vt = VT_BOOL; v.boolVal = VARIANT_TRUE;
+        HRESULT chr = dec_api->SetValue(&CODECAPI_AVLowLatencyMode, &v);
+        std::fprintf(stderr, "[cam_host] Decoder CODECAPI_AVLowLatencyMode hr=0x%08lX\n", chr);
+    }
+
     ComPtr<IMFMediaType> in_mt;
     MFCreateMediaType(&in_mt);
     in_mt->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
@@ -248,6 +266,8 @@ static void run_stdin_h264(SharedCameraRing* ring) {
     dec->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
 
     uint32_t out_w = 800, out_h = 480;
+    uint32_t vis_w = 800, vis_h = 480;
+    std::vector<uint8_t> cropped_nv12;
     uint64_t decoded = 0;
     while (true) {
         uint32_t len = 0;
@@ -291,7 +311,25 @@ static void run_stdin_h264(SharedCameraRing* ring) {
                 ComPtr<IMFMediaType> cur;
                 if (SUCCEEDED(dec->GetOutputCurrentType(0, &cur))) {
                     MFGetAttributeSize(cur.Get(), MF_MT_FRAME_SIZE, &out_w, &out_h);
-                    std::fprintf(stderr, "[cam_host] Decoded NV12 stream format: %ux%u\n", out_w, out_h);
+                    vis_w = out_w;
+                    vis_h = out_h;
+                    // Respect H.264 crop aperture (e.g. 1920x1088 coded -> 1920x1080 visible!)
+                    MFVideoArea aperture{};
+                    UINT32 blob_sz = 0;
+                    if (SUCCEEDED(cur->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE,
+                                               reinterpret_cast<UINT8*>(&aperture),
+                                               sizeof(aperture), &blob_sz)) &&
+                        blob_sz == sizeof(aperture) &&
+                        aperture.Area.cx > 0 && aperture.Area.cy > 0) {
+                        vis_w = static_cast<uint32_t>(aperture.Area.cx);
+                        vis_h = static_cast<uint32_t>(aperture.Area.cy);
+                    }
+                    if (vis_w > kMaxWidth) vis_w = kMaxWidth;
+                    if (vis_h > kMaxHeight) vis_h = kMaxHeight;
+                    vis_w &= ~1U;
+                    vis_h &= ~1U;
+                    std::fprintf(stderr, "[cam_host] Decoded NV12 stream format: coded=%ux%u visible=%ux%u\n",
+                                 out_w, out_h, vis_w, vis_h);
                 }
                 continue;
             }
@@ -301,8 +339,38 @@ static void run_stdin_h264(SharedCameraRing* ring) {
                 if (SUCCEEDED(odb.pSample->ConvertToContiguousBuffer(&cont))) {
                     BYTE* p = nullptr; DWORD plen = 0;
                     if (SUCCEEDED(cont->Lock(&p, nullptr, &plen)) && plen >= (DWORD)(out_w * out_h * 3 / 2)) {
-                        write_slot_nv12(ring, p, out_w, out_h, MFGetSystemTime());
+                        const uint8_t* frame_ptr = p;
+                        if (vis_w != out_w || vis_h != out_h) {
+                            // Strip macroblock padding cleanly (e.g. 1920x1088 -> 1920x1080) with exact UV offset!
+                            cropped_nv12.resize((size_t)vis_w * vis_h * 3 / 2);
+                            for (uint32_t y = 0; y < vis_h; ++y) {
+                                std::memcpy(cropped_nv12.data() + (size_t)y * vis_w,
+                                            p + (size_t)y * out_w, vis_w);
+                            }
+                            const uint8_t* src_uv = p + (size_t)out_w * out_h;
+                            uint8_t* dst_uv = cropped_nv12.data() + (size_t)vis_w * vis_h;
+                            for (uint32_t y = 0; y < vis_h / 2; ++y) {
+                                std::memcpy(dst_uv + (size_t)y * vis_w,
+                                            src_uv + (size_t)y * out_w, vis_w);
+                            }
+                            frame_ptr = cropped_nv12.data();
+                        }
+                        write_slot_nv12(ring, frame_ptr, vis_w, vis_h, MFGetSystemTime());
                         decoded++;
+                        if (decoded % 60 == 1) {
+                            uint64_t sum = 0; uint8_t mn = 255, mx = 0;
+                            size_t ylen = (size_t)vis_w * vis_h;
+                            for (size_t k = 0; k < ylen; k += 64) {
+                                uint8_t v = frame_ptr[k];
+                                sum += v;
+                                if (v < mn) mn = v;
+                                if (v > mx) mx = v;
+                            }
+                            uint64_t cnt = (ylen + 63) / 64;
+                            std::fprintf(stderr, "[cam_host] Frame #%llu %ux%u luma: min=%u avg=%llu max=%u\n",
+                                         (unsigned long long)decoded, vis_w, vis_h, mn,
+                                         (unsigned long long)(sum / cnt), mx);
+                        }
                         cont->Unlock();
                     }
                 }

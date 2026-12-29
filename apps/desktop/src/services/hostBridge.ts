@@ -41,6 +41,7 @@ export function createInitialState(): BridgeState {
       fps: 30,
       bitrateKbps: 2000,
       adaptive: true,
+      scaleMode: 'Smart',
     },
     cameraConfig: {
       lens: 'Rear',
@@ -51,6 +52,7 @@ export function createInitialState(): BridgeState {
       bitrateKbps: 900,
       bitratePreset: 'Balanced',
       autoQuality: true,
+      smoothFps: true,
       rotationDeg: 0,
     },
     audioConfig: {

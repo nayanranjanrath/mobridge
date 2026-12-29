@@ -398,6 +398,80 @@ export default function App() {
               </div>
             </div>
             <div className="field-row">
+              <label>Resolution (filtered to phone decoder capability)</label>
+              <div className="btn-group">
+                {[
+                  { label: '720p', width: 1280, height: 720 },
+                  { label: '1080p', width: 1920, height: 1080 },
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className={`btn ${state.displayConfig.width === opt.width && state.displayConfig.height === opt.height ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        displayConfig: {
+                          ...prev.displayConfig,
+                          preset: 'Custom',
+                          width: opt.width,
+                          height: opt.height,
+                        },
+                      }))
+                    }
+                  >
+                    {opt.label} ({opt.width}×{opt.height})
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field-row">
+              <label>Frame Rate</label>
+              <div className="btn-group">
+                {[30, 60].map((fps) => (
+                  <button
+                    key={fps}
+                    type="button"
+                    className={`btn ${state.displayConfig.fps === fps ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        displayConfig: { ...prev.displayConfig, preset: 'Custom', fps },
+                      }))
+                    }
+                  >
+                    {fps} FPS
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field-row">
+              <label>Phone Screen Fill Mode</label>
+              <div className="btn-group">
+                {(['Smart', 'Full', 'Fit'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`btn ${state.displayConfig.scaleMode === mode ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        displayConfig: { ...prev.displayConfig, scaleMode: mode },
+                      }))
+                    }
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {activeMode === 'Display only' && (
+              <p className="muted-sm">
+                Display-only mode active — camera & mic are off, so you can raise resolution, FPS,
+                and bitrate to the maximum your phone&apos;s hardware decoder supports.
+              </p>
+            )}
+            <div className="field-row">
               <label>Target Bitrate ({(state.displayConfig.bitrateKbps / 1000).toFixed(1)} Mbps)</label>
               <input
                 type="range"
@@ -504,6 +578,23 @@ export default function App() {
               </div>
             </div>
 
+            <label className="switch-label">
+              <input
+                type="checkbox"
+                checked={state.cameraConfig.smoothFps}
+                onChange={(e) =>
+                  setState((prev) => ({
+                    ...prev,
+                    cameraConfig: { ...prev.cameraConfig, smoothFps: e.target.checked },
+                  }))
+                }
+              />
+              <span>
+                {state.cameraConfig.smoothFps
+                  ? 'Smooth FPS locked (best motion, lower indoor exposure)'
+                  : 'Low-Light flexible AE (brighter indoors, FPS may dip)'}
+              </span>
+            </label>
             <div className="field-row">
               <label>Orientation Metadata</label>
               <div className="btn-group">
@@ -548,7 +639,27 @@ export default function App() {
               </div>
             </div>
             <div className="field-row">
-              <label>Channels (48 kHz)</label>
+              <label>Sample Rate (filtered to phone AudioRecord support)</label>
+              <div className="btn-group">
+                {([16000, 44100, 48000] as const).map((sr) => (
+                  <button
+                    key={sr}
+                    type="button"
+                    className={`btn ${state.audioConfig.sampleRateHz === sr ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        audioConfig: { ...prev.audioConfig, sampleRateHz: sr },
+                      }))
+                    }
+                  >
+                    {sr / 1000} kHz
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field-row">
+              <label>Channels ({state.audioConfig.sampleRateHz / 1000} kHz)</label>
               <div className="btn-group">
                 {([1, 2] as const).map((ch) => (
                   <button
