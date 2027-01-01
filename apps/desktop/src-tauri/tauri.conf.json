@@ -13,15 +13,18 @@
     "windows": [
       {
         "title": "MoBridge",
-        "width": 1080,
-        "height": 740,
-        "minWidth": 880,
-        "minHeight": 620,
+        "width": 1120,
+        "height": 760,
+        "minWidth": 900,
+        "minHeight": 640,
         "resizable": true
       }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
     }
+  },
+  "bundle": {
+    "active": false
   }
 }

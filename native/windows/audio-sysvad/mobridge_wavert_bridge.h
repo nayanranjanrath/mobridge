@@ -58,6 +58,7 @@ typedef struct _MOBRIDGE_AUDIO_RING {
     UCHAR    PadU[56];
     ULONG64  Overruns;
     UCHAR    Data[MOBRIDGE_AUDIO_RING_BYTES];
+    UCHAR    PadTail[56]; /* Matches alignas(64) trailing padding of C++ SharedAudioRing */
 } MOBRIDGE_AUDIO_RING, *PMOBRIDGE_AUDIO_RING;
 
 #ifdef __cplusplus

@@ -5,6 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+mobridge-media = { path = "../../crates/media" }
+mobridge-protocol = { path = "../../crates/protocol" }
+mobridge-security = { path = "../../crates/security" }
 mobridge-session = { path = "../../crates/session" }
 mobridge-telemetry = { path = "../../crates/telemetry" }
+mobridge-transport = { path = "../../crates/transport" }
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tokio.workspace = true

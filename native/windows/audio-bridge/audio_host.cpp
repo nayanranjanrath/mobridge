@@ -194,6 +194,10 @@ static void run_wasapi_monitor(SharedAudioRing* ring) {
     std::fprintf(stderr, "[audio_host] WASAPI live monitor active (%u Hz, %u ch, float=%d)\n", outRate, outCh, (int)isFloat);
 
     std::vector<uint8_t> tmp(8192);
+    uint64_t mon_underruns = 0;
+    uint64_t mon_drops = 0;
+    int16_t last_sample[2]{0, 0};
+    auto last_log = std::chrono::steady_clock::now();
     while (!g_stop.load(std::memory_order_relaxed)) {
         UINT32 pad = 0;
         if (FAILED(ac->GetCurrentPadding(&pad))) break;
@@ -203,35 +207,91 @@ static void run_wasapi_monitor(SharedAudioRing* ring) {
             continue;
         }
         const uint32_t inRate = std::max<uint32_t>(8000, ring->sample_rate_hz.load(std::memory_order_relaxed));
-        const uint32_t inCh = std::max<uint32_t>(1, ring->channels.load(std::memory_order_relaxed));
+        const uint32_t inCh = std::clamp<uint32_t>(ring->channels.load(std::memory_order_relaxed), 1, 2);
+        const size_t frameBytes = inCh * 2;
+
+        // Consumer-side backlog cap (100% SPSC-safe — producer never mutates read_pos!):
+        // keeps live monitor latency tight (~45 ms max) if packets arrived in a USB burst.
+        const size_t maxLatencyBytes = ((static_cast<size_t>(inRate) * 45) / 1000) * frameBytes;
+        const size_t ringAvail = ring->pcm.available_read();
+        if (ringAvail > maxLatencyBytes) {
+            const size_t targetBytes = ((static_cast<size_t>(inRate) * 20) / 1000) * frameBytes;
+            const size_t dropFrames = (ringAvail - targetBytes) / frameBytes;
+            if (dropFrames > 0) {
+                ring->pcm.read_pos.fetch_add(dropFrames * frameBytes, std::memory_order_release);
+                mon_drops += dropFrames;
+            }
+        }
+
         const size_t needInFrames = std::max<size_t>(1, (static_cast<size_t>(avail) * inRate + outRate / 2) / outRate);
-        const size_t needBytes = std::min(tmp.size(), needInFrames * inCh * 2);
-        ring->pcm.read(tmp.data(), needBytes);
-        const auto* src = reinterpret_cast<const int16_t*>(tmp.data());
-        const size_t gotFrames = needBytes / (inCh * 2);
+        const size_t maxFrames = tmp.size() / frameBytes;
+        const size_t reqFrames = std::min(needInFrames, maxFrames);
+        const size_t reqBytes = reqFrames * frameBytes;
+        const size_t gotBytes = ring->pcm.read(tmp.data(), reqBytes);
+        const size_t gotFrames = gotBytes / frameBytes;
+        auto* src = reinterpret_cast<int16_t*>(tmp.data());
+
+        // Prevent audible clicks on short read by ramping gently down to zero.
+        if (gotBytes < reqBytes) {
+            mon_underruns++;
+            if (gotFrames > 0) {
+                const size_t fade = std::min<size_t>(gotFrames, 64);
+                const size_t start = gotFrames - fade;
+                for (size_t i = 0; i < fade; ++i) {
+                    const float gain = static_cast<float>(fade - i) / static_cast<float>(fade);
+                    for (uint32_t c = 0; c < inCh; ++c) {
+                        src[(start + i) * inCh + c] = static_cast<int16_t>(src[(start + i) * inCh + c] * gain);
+                    }
+                }
+            } else {
+                // Fully empty: brief 1-sample fade from previous sample toward 0.
+                for (uint32_t c = 0; c < inCh; ++c) last_sample[c] = 0;
+            }
+        }
+        if (gotFrames > 0) {
+            for (uint32_t c = 0; c < inCh; ++c) last_sample[c] = src[(gotFrames - 1) * inCh + c];
+        }
 
         BYTE* dst = nullptr;
         if (SUCCEEDED(rc->GetBuffer(avail, &dst))) {
+            const bool directRateMatch = (inRate == outRate) && (reqFrames == avail);
             if (isFloat) {
                 auto* fdst = reinterpret_cast<float*>(dst);
                 for (UINT32 i = 0; i < avail; ++i) {
-                    size_t si = (gotFrames > 0) ? std::min(gotFrames - 1, (static_cast<size_t>(i) * gotFrames) / avail) : 0;
+                    const bool valid = directRateMatch ? (i < gotFrames) : (gotFrames > 0);
+                    const size_t si = directRateMatch
+                        ? i
+                        : ((gotFrames > 0) ? std::min(gotFrames - 1, (static_cast<size_t>(i) * reqFrames) / avail) : 0);
+                    const bool inRange = valid && (si < gotFrames);
                     for (uint32_t c = 0; c < outCh; ++c) {
-                        uint32_t sc = std::min(inCh - 1, c);
-                        fdst[i * outCh + c] = (gotFrames > 0) ? (src[si * inCh + sc] / 32768.0f) : 0.0f;
+                        const uint32_t sc = std::min(inCh - 1, c);
+                        fdst[i * outCh + c] = inRange ? (src[si * inCh + sc] / 32768.0f) : 0.0f;
                     }
                 }
             } else {
                 auto* idst = reinterpret_cast<int16_t*>(dst);
                 for (UINT32 i = 0; i < avail; ++i) {
-                    size_t si = (gotFrames > 0) ? std::min(gotFrames - 1, (static_cast<size_t>(i) * gotFrames) / avail) : 0;
+                    const bool valid = directRateMatch ? (i < gotFrames) : (gotFrames > 0);
+                    const size_t si = directRateMatch
+                        ? i
+                        : ((gotFrames > 0) ? std::min(gotFrames - 1, (static_cast<size_t>(i) * reqFrames) / avail) : 0);
+                    const bool inRange = valid && (si < gotFrames);
                     for (uint32_t c = 0; c < outCh; ++c) {
-                        uint32_t sc = std::min(inCh - 1, c);
-                        idst[i * outCh + c] = (gotFrames > 0) ? src[si * inCh + sc] : 0;
+                        const uint32_t sc = std::min(inCh - 1, c);
+                        idst[i * outCh + c] = inRange ? src[si * inCh + sc] : 0;
                     }
                 }
             }
             rc->ReleaseBuffer(avail, 0);
+        }
+
+        auto now = std::chrono::steady_clock::now();
+        if (now - last_log >= std::chrono::seconds(5)) {
+            std::fprintf(stderr,
+                "[audio_host] monitor ok: in=%uHz/%uch out=%uHz/%uch underruns=%llu dropped_frames=%llu\n",
+                inRate, inCh, outRate, outCh,
+                (unsigned long long)mon_underruns, (unsigned long long)mon_drops);
+            last_log = now;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
@@ -269,17 +329,12 @@ static void run_stdin_pcm(SharedAudioRing* ring) {
 
         apply_gain_s16(buf.data(), len, gain_db, rms_acc, peak, samples);
 
-        // Keep latency tight: never let stale audio pile up beyond ~80 ms when no reader is active.
-        const size_t max_backlog = (std::max<size_t>(8000, rate) * std::max<size_t>(1, ch) * 2 * 80) / 1000;
-        const size_t avail = ring->pcm.available_read();
-        if (avail > max_backlog) {
-            const size_t drop = avail - (max_backlog / 2);
-            ring->pcm.read_pos.fetch_add(drop, std::memory_order_release);
-        }
-
-        ring->pcm.write(buf.data(), len);
-        ring->total_frames_in.fetch_add(len / (std::max<size_t>(1, ch) * 2), std::memory_order_release);
-        ring->total_bytes_in.fetch_add(len, std::memory_order_release);
+        // True SPSC safety: NEVER mutate `read_pos` from the producer thread!
+        // Bound latency cleanly on the consumer side (WaveRT DPC / monitor); when no reader
+        // is attached, `write()` clamps naturally and increments `overruns`.
+        const size_t written = ring->pcm.write(buf.data(), len);
+        ring->total_frames_in.fetch_add(written / (std::max<size_t>(1, ch) * 2), std::memory_order_release);
+        ring->total_bytes_in.fetch_add(written, std::memory_order_release);
         pkts++;
 
         auto now = std::chrono::steady_clock::now();

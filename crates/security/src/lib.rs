@@ -23,6 +23,8 @@ use thiserror::Error;
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+pub mod pin_store;
+
 pub const PUBLIC_KEY_LEN: usize = 32;
 pub const NONCE_SALT_LEN: usize = 4;
 pub const SESSION_NONCE_LEN: usize = 32;

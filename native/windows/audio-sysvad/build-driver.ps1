@@ -26,7 +26,7 @@ $infSrc = Join-Path $root 'mobridge_audio.inf'
 $infDst = Join-Path $pkgDir 'mobridge_audio.inf'
 Copy-Item -Force -LiteralPath $infSrc -Destination $infDst
 
-$clCmd = "call `"$vcvars`" && cl /nologo /kernel /std:c++17 /W3 /O2 /Zi /GS /D_AMD64_ /DAMD64 /D_WIN64 /DNTDDI_VERSION=0x0A00000C /D_WIN32_WINNT=0x0A00 /I`"$incKm`" /I`"$incShared`" /I`"$incCrt`" /I`"$root`" /c `"$src`" /Fo:`"$obj`" /Fd:`"$pkgDir\mobridge_audio.pdb`" && link /nologo /DRIVER /SUBSYSTEM:NATIVE,10.00 /ENTRY:DriverEntry /NODEFAULTLIB /INTEGRITYCHECK /RELEASE /DEBUG /OUT:`"$sys`" `"$obj`" `"$libKm\portcls.lib`" `"$libKm\stdunk.lib`" `"$libKm\ksguid.lib`" `"$libKm\ntoskrnl.lib`" `"$libKm\hal.lib`" `"$libKm\libcntpr.lib`" `"$libKm\bufferoverflowfastfailk.lib`""
+$clCmd = "call `"$vcvars`" && cl /nologo /kernel /std:c++17 /W3 /O2 /Zi /GS /D_AMD64_ /DAMD64 /D_WIN64 /DNTDDI_VERSION=0x0A00000C /D_WIN32_WINNT=0x0A00 /I`"$incKm`" /I`"$incShared`" /I`"$incCrt`" /I`"$root`" /c `"$src`" /Fo:`"$obj`" /Fd:`"$pkgDir\mobridge_audio_c.pdb`" && link /nologo /DRIVER /SUBSYSTEM:NATIVE,10.00 /ENTRY:DriverEntry /NODEFAULTLIB /INTEGRITYCHECK /RELEASE /DEBUG /PDB:`"$pkgDir\mobridge_audio.pdb`" /OUT:`"$sys`" `"$obj`" `"$libKm\portcls.lib`" `"$libKm\stdunk.lib`" `"$libKm\ksguid.lib`" `"$libKm\ntoskrnl.lib`" `"$libKm\hal.lib`" `"$libKm\libcntpr.lib`" `"$libKm\bufferoverflowfastfailk.lib`""
 
 cmd /c $clCmd
 if ($LASTEXITCODE -ne 0) { throw "Kernel driver compile/link failed (exit $LASTEXITCODE)" }

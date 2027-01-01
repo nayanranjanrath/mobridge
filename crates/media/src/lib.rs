@@ -103,6 +103,14 @@ pub fn negotiate_supported_size(
         .max_by_key(|&(w, h)| u32::from(w) * u32::from(h))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum DisplayScaleMode {
+    #[default]
+    Smart,
+    Full,
+    Fit,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DisplayConfig {
     pub preset: DisplayPreset,
@@ -111,6 +119,8 @@ pub struct DisplayConfig {
     pub fps: u16,
     pub bitrate_kbps: u32,
     pub adaptive: bool,
+    #[serde(default)]
+    pub scale_mode: DisplayScaleMode,
 }
 
 impl Default for DisplayConfig {
@@ -122,6 +132,7 @@ impl Default for DisplayConfig {
             fps: 30,
             bitrate_kbps: 2000,
             adaptive: true,
+            scale_mode: DisplayScaleMode::Smart,
         }
     }
 }
@@ -135,7 +146,13 @@ pub struct CameraConfig {
     pub bitrate_kbps: u32,
     pub bitrate_preset: BitratePreset,
     pub auto_quality: bool,
+    #[serde(default = "default_smooth_fps")]
+    pub smooth_fps: bool,
     pub rotation_deg: u16,
+}
+
+fn default_smooth_fps() -> bool {
+    true
 }
 
 impl Default for CameraConfig {
@@ -148,6 +165,7 @@ impl Default for CameraConfig {
             bitrate_kbps: 900,
             bitrate_preset: BitratePreset::Balanced,
             auto_quality: true,
+            smooth_fps: true,
             rotation_deg: 0,
         }
     }
