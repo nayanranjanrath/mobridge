@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface as ComposeSurface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +64,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.mobridge.android.capability.DeviceCapabilityProbe
 import com.mobridge.android.connection.TriStreamUsbServer
+import com.mobridge.android.security.TrustedHostStore
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
@@ -84,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private var micRateSel by mutableStateOf(48_000)
     private var micChannelsSel by mutableStateOf(1)
     private var micGainSel by mutableStateOf(0)
+    private var pendingSasCode by mutableStateOf<String?>(null)
+    private var thermalNotice by mutableStateOf("")
+    private lateinit var trustedHostStore: TrustedHostStore
     private var usbServer: TriStreamUsbServer? = null
 
     private val permLauncher = registerForActivityResult(
@@ -106,6 +112,7 @@ class MainActivity : ComponentActivity() {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        trustedHostStore = TrustedHostStore(this)
 
         val probe = DeviceCapabilityProbe.collect(this)
         val neededPerms = mutableListOf<String>()
@@ -618,6 +625,61 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+
+                    val sasToConfirm = pendingSasCode
+                    if (sasToConfirm != null) {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Authorize Windows PC", fontWeight = FontWeight.Bold) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        "Confirm this 6-digit security code matches MoBridge on your laptop before starting Camera, Microphone, or Display:",
+                                        fontSize = 13.sp,
+                                    )
+                                    Text(
+                                        text = sasToConfirm,
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 4.sp,
+                                        color = Color(0xFF4F8EF7),
+                                    )
+                                    if (thermalNotice.isNotEmpty()) {
+                                        Text(thermalNotice, color = Color(0xFFF59E0B), fontSize = 12.sp)
+                                    }
+                                    Text(
+                                        "Remembered hosts are encrypted locally with Android Keystore (AES-256-GCM).",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF9AA8BA),
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        trustedHostStore.remember(
+                                            hostId = "usb-host-primary",
+                                            label = "Authorized USB PC",
+                                            sasCode = sasToConfirm,
+                                        )
+                                        usbServer?.approveCurrentSession()
+                                    },
+                                ) {
+                                    Text("Approve & Remember")
+                                }
+                            },
+                            dismissButton = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { usbServer?.approveCurrentSession() }) {
+                                        Text("Allow Once")
+                                    }
+                                    TextButton(onClick = { usbServer?.rejectCurrentSession() }) {
+                                        Text("Reject", color = Color(0xFFEF4444))
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -672,6 +734,15 @@ class MainActivity : ComponentActivity() {
                         kbps <= 1800 -> "Low"
                         else -> "Balanced"
                     }
+                }
+            },
+            onSasPrompt = { sas ->
+                runOnUiThread { pendingSasCode = sas }
+            },
+            onThermalNotice = { _, msg ->
+                runOnUiThread {
+                    thermalNotice = msg
+                    if (msg.isNotEmpty()) statusText = msg
                 }
             },
             onStatusUpdate = { msg -> runOnUiThread { statusText = msg } },

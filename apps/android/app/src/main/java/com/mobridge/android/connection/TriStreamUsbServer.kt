@@ -23,6 +23,7 @@ import com.mobridge.android.microphone.MicrophoneSender
 import com.mobridge.android.protocol.MbpProtocol
 import com.mobridge.android.security.ResponderHandshake
 import com.mobridge.android.security.SessionCipher
+import com.mobridge.android.thermal.ThermalMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,6 +61,8 @@ class TriStreamUsbServer(
     private val onVideoFormatChanged: (Int, Int) -> Unit = { _, _ -> },
     private val onCameraLensSynced: (String) -> Unit = {},
     private val onDisplayConfigSynced: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
+    private val onSasPrompt: (String?) -> Unit = {},
+    private val onThermalNotice: (Int, String) -> Unit = { _, _ -> },
     private val onStatusUpdate: (String) -> Unit,
 ) {
     private val tag = "MoBridgeUSB"
@@ -121,6 +124,86 @@ class TriStreamUsbServer(
     private var lastReport: DeviceCapabilityReport? = null
     private var lastCamReq: JSONObject? = null
     private var lastMicReq: JSONObject? = null
+    @Volatile private var activeSocket: Socket? = null
+    @Volatile private var sessionApproved: Boolean = false
+    @Volatile private var activeSasCode: String? = null
+    private val thermalMonitor = ThermalMonitor(context) { tier, status, action ->
+        handleThermalTierChange(tier, status, action)
+    }
+
+    fun approveCurrentSession() {
+        sessionApproved = true
+        onSasPrompt(null)
+        val sas = activeSasCode ?: ""
+        onStatusUpdate("Session approved (SAS $sas) · Ready for streaming")
+        Log.i(tag, "User approved USB session SAS=$sas")
+    }
+
+    fun rejectCurrentSession() {
+        sessionApproved = false
+        onSasPrompt(null)
+        Log.w(tag, "User rejected USB session — disconnecting immediately")
+        stopAllMedia()
+        runCatching { activeSocket?.close() }
+        activeSocket = null
+        onStatusUpdate("Session rejected — waiting on USB loopback")
+    }
+
+    fun setThermalAutoMode(enabled: Boolean) {
+        thermalMonitor.automaticMode = enabled
+    }
+
+    private fun handleThermalTierChange(tier: Int, status: Int, action: String) {
+        val label = ThermalMonitor.statusLabel(status)
+        Log.w(tag, "THERMAL tier=T$tier status=$label action=$action")
+        onThermalNotice(tier, if (tier == 0) "" else "Thermal T$tier ($label): $action")
+
+        if (tier <= 0) return
+        val rep = lastReport
+        when (tier) {
+            1 -> {
+                if (cameraEncoder != null && rep != null) {
+                    val nextKbps = ((currentCamBitrateKbps * 4) / 5).coerceAtLeast(400)
+                    if (nextKbps < currentCamBitrateKbps) {
+                        applyCameraConfig(bitrateKbps = nextKbps)
+                    }
+                }
+            }
+            2 -> {
+                if (cameraEncoder != null && rep != null) {
+                    val nextKbps = currentCamBitrateKbps.coerceAtMost(600).coerceAtLeast(400)
+                    if (nextKbps < currentCamBitrateKbps) {
+                        applyCameraConfig(bitrateKbps = nextKbps)
+                    }
+                }
+            }
+            3 -> {
+                if (cameraEncoder != null && rep != null && currentCamFps > 15) {
+                    applyCameraConfig(fps = 15, bitrateKbps = currentCamBitrateKbps.coerceAtMost(500))
+                }
+            }
+            4 -> {
+                if (cameraEncoder != null && rep != null && currentCamHeight > 360) {
+                    applyCameraConfig(width = 640, height = 360, fps = 15, bitrateKbps = 400)
+                }
+            }
+            5 -> {
+                if (displayDecoder != null) {
+                    requestDisplayQuality(width = 1280, height = 720, fps = 30, bitrateKbps = 1500)
+                }
+                if (cameraEncoder != null && rep != null) {
+                    applyCameraConfig(width = 640, height = 360, fps = 15, bitrateKbps = 350)
+                }
+            }
+            else -> {
+                // Emergency safety safeguard (always enforced even in Manual mode):
+                // stop video pipelines, keep Microphone alive if OS permits.
+                stopCamera()
+                stopDisplay()
+                onStatusUpdate("EMERGENCY THERMAL (T$tier $label): Video paused; Mic preserved if allowed")
+            }
+        }
+    }
 
     fun requestDisplayQuality(
         width: Int = currentDispWidth,
@@ -204,6 +287,7 @@ class TriStreamUsbServer(
 
     fun start(port: Int = 27183) {
         if (!running.compareAndSet(false, true)) return
+        thermalMonitor.start()
         scope.launch {
             try {
                 // Bind strictly to loopback — prototype USB-only transport via `adb forward`.
@@ -232,7 +316,11 @@ class TriStreamUsbServer(
 
     fun stop() {
         running.set(false)
+        thermalMonitor.stop()
+        onSasPrompt(null)
         stopAllMedia()
+        runCatching { activeSocket?.close() }
+        activeSocket = null
         runCatching { serverSocket?.close() }
         serverSocket = null
         scope.cancel()
@@ -264,8 +352,12 @@ class TriStreamUsbServer(
             val peerPk = peerHello.copyOfRange(0, 32)
             val peerNonce = peerHello.copyOfRange(32, 64)
             hs.complete(peerPk, peerNonce).also {
+                activeSocket = socket
+                activeSasCode = it.sasCode
+                sessionApproved = false
                 Log.i(tag, "Encrypted session active (X25519+ChaCha20-Poly1305) SAS=${it.sasCode}")
-                onStatusUpdate("Encrypted USB session · SAS ${it.sasCode}")
+                onStatusUpdate("Verify SAS ${it.sasCode} on phone to approve")
+                onSasPrompt(it.sasCode)
             }
         } catch (e: Exception) {
             Log.e(tag, "Handshake failed", e)
@@ -315,6 +407,8 @@ class TriStreamUsbServer(
                 val fresh = DeviceCapabilityProbe.collect(context)
                 val tel = JSONObject().apply {
                     put("thermal_status", pm.currentThermalStatus)
+                    put("thermal_tier", thermalMonitor.tier.value)
+                    put("thermal_action", thermalMonitor.currentAction())
                     put("battery_pct", fresh.batteryPct)
                     put("battery_charging", fresh.batteryCharging)
                     put("avail_ram_mb", fresh.availRamMb)
@@ -360,6 +454,10 @@ class TriStreamUsbServer(
             Log.i(tag, "Client disconnected: ${e.message}")
         } finally {
             sessionAlive.set(false)
+            sessionApproved = false
+            activeSasCode = null
+            activeSocket = null
+            onSasPrompt(null)
             telemetryJob?.cancel()
             writerJob.cancel()
             cipher.wipe()
@@ -374,6 +472,18 @@ class TriStreamUsbServer(
             0x20 -> {
                 val req = JSONObject(text)
                 val service = req.optString("service", "")
+                if (!sessionApproved) {
+                    Log.w(tag, "Blocked SERVICE_START $service until user approves SAS")
+                    enqueueControl(
+                        0x22,
+                        JSONObject().apply {
+                            put("service", service)
+                            put("accepted", false)
+                            put("error", "Awaiting user SAS approval on Android phone")
+                        }.toString().toByteArray(Charsets.UTF_8),
+                    )
+                    return
+                }
                 Log.i(tag, "SERVICE_START req=$service payload=$text")
                 when (service) {
                     "DISPLAY" -> startDisplayNegotiated(req, report)

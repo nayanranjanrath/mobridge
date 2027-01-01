@@ -11,6 +11,9 @@ dist/
 native/windows/**/build/
 native/windows/**/build-nmake/
 native/windows/audio-sysvad/sysvad-src/
+native/windows/audio-sysvad/pkg/
+native/windows/audio-sysvad/vm-bundle/
+native/windows/display-idd/pkg/
 *.obj
 *.exe
 *.pdb

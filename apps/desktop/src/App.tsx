@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CAMERA_RESOLUTIONS,
   computeGlobalState,
@@ -6,13 +6,26 @@ import {
   DISPLAY_PRESETS,
   SUPPORTED_CAMERA_FPS,
   type AudioCodec,
+  type AudioConfig,
   type BitratePreset,
   type BridgeState,
+  type CameraConfig,
   type CameraResKey,
+  type DiscoveredDevice,
+  type DisplayConfig,
   type DisplayPreset,
   type ServiceKind,
 } from './types';
-import { createInitialState, invokeHost } from './services/hostBridge';
+import {
+  createInitialState,
+  invokeHost,
+  mapRustSnapshotToState,
+  toRustAudioConfig,
+  toRustCameraConfig,
+  toRustDisplayConfig,
+  toRustServiceKind,
+  type RustBridgeUiSnapshot,
+} from './services/hostBridge';
 
 type Tab = 'overview' | 'display' | 'camera' | 'audio' | 'performance' | 'advanced';
 
@@ -20,18 +33,96 @@ export default function App() {
   const [state, setState] = useState<BridgeState>(() => createInitialState());
   const [tab, setTab] = useState<Tab>('overview');
   const [simConnected, setSimConnected] = useState(false);
+  const [usbDevices, setUsbDevices] = useState<DiscoveredDevice[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [bannerErr, setBannerErr] = useState<string | null>(null);
 
   const connected = state.hostAttached ? state.globalState !== 'DISCONNECTED' : simConnected;
   const activeMode = useMemo(() => describeActiveMode(state.services), [state.services]);
 
+  const availableCamRes = state.capabilities?.cameraResKeys ?? (Object.keys(CAMERA_RESOLUTIONS) as CameraResKey[]);
+  const availableCamFps = state.capabilities?.cameraFps ?? [...SUPPORTED_CAMERA_FPS];
+  const availableCamLenses = state.capabilities?.cameraLenses ?? (['Rear', 'Front'] as const);
+  const availableMicRates = state.capabilities?.micSampleRates ?? [16000, 44100, 48000];
+  const stereoAllowed = state.capabilities ? state.capabilities.micStereoSupported : true;
+
+  // Initial sync from Tauri 2 Rust host.
+  useEffect(() => {
+    if (!state.hostAttached) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await invokeHost<RustBridgeUiSnapshot>('get_bridge_state');
+        if (!cancelled && snap) {
+          setState(mapRustSnapshotToState(snap));
+        }
+      } catch (e) {
+        if (!cancelled) setBannerErr(String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [state.hostAttached]);
+
+  // Event-friendly telemetry refresh: ONLY polls while actively connected over USB.
+  useEffect(() => {
+    if (!state.hostAttached || !connected) return;
+    const id = window.setInterval(async () => {
+      try {
+        const snap = await invokeHost<RustBridgeUiSnapshot>('get_bridge_state');
+        if (snap) setState(mapRustSnapshotToState(snap));
+      } catch {
+        // Keep last visible state on transient IPC jitter.
+      }
+    }, 600);
+    return () => window.clearInterval(id);
+  }, [state.hostAttached, connected]);
+
+  async function refreshDevices() {
+    if (!state.hostAttached) return;
+    setBannerErr(null);
+    try {
+      const list = await invokeHost<DiscoveredDevice[]>('list_usb_devices');
+      if (list) setUsbDevices(list);
+    } catch (e) {
+      setBannerErr(String(e));
+    }
+  }
+
+  async function connectUsb(serial?: string) {
+    if (!state.hostAttached) return;
+    setBusy(true);
+    setBannerErr(null);
+    try {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('connect_usb', { serial: serial ?? null });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    } catch (e) {
+      setBannerErr(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggleService(kind: ServiceKind) {
     if (!connected) return;
+    const isOn =
+      state.services[kind].state === 'ACTIVE' || state.services[kind].state === 'STARTING';
     if (state.hostAttached) {
-      await invokeHost('toggle_service', { kind });
+      setBannerErr(null);
+      try {
+        const snap = await invokeHost<RustBridgeUiSnapshot>('set_service', {
+          kind: toRustServiceKind(kind),
+          enabled: !isOn,
+        });
+        if (snap) setState(mapRustSnapshotToState(snap));
+      } catch (e) {
+        setBannerErr(String(e));
+      }
+      return;
     }
     setState((prev) => {
       const nextSvc = { ...prev.services };
-      const isOn = nextSvc[kind].state === 'ACTIVE' || nextSvc[kind].state === 'STARTING';
       nextSvc[kind] = { state: isOn ? 'STOPPED' : 'ACTIVE', lastError: null };
       return {
         ...prev,
@@ -44,7 +135,14 @@ export default function App() {
   async function enableAll() {
     if (!connected) return;
     if (state.hostAttached) {
-      await invokeHost('enable_all');
+      setBannerErr(null);
+      try {
+        const snap = await invokeHost<RustBridgeUiSnapshot>('enable_all');
+        if (snap) setState(mapRustSnapshotToState(snap));
+      } catch (e) {
+        setBannerErr(String(e));
+      }
+      return;
     }
     setState((prev) => {
       const nextSvc = {
@@ -61,8 +159,16 @@ export default function App() {
   }
 
   async function disableAll() {
+    if (!connected) return;
     if (state.hostAttached) {
-      await invokeHost('disable_all');
+      setBannerErr(null);
+      try {
+        const snap = await invokeHost<RustBridgeUiSnapshot>('disable_all');
+        if (snap) setState(mapRustSnapshotToState(snap));
+      } catch (e) {
+        setBannerErr(String(e));
+      }
+      return;
     }
     setState((prev) => {
       const nextSvc = {
@@ -78,7 +184,20 @@ export default function App() {
     });
   }
 
-  function handleDisconnect() {
+  async function handleDisconnect() {
+    setBannerErr(null);
+    if (state.hostAttached) {
+      setBusy(true);
+      try {
+        const snap = await invokeHost<RustBridgeUiSnapshot>('disconnect_usb');
+        if (snap) setState(mapRustSnapshotToState(snap));
+      } catch (e) {
+        setBannerErr(String(e));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setSimConnected(false);
     setState((prev) => ({
       ...prev,
@@ -100,7 +219,7 @@ export default function App() {
 
   function handleTogglePreviewPhone() {
     if (simConnected) {
-      handleDisconnect();
+      void handleDisconnect();
       return;
     }
     setSimConnected(true);
@@ -108,7 +227,7 @@ export default function App() {
       ...prev,
       globalState: 'CONNECTED_IDLE',
       device: {
-        name: 'TECNO Spark 10 5G (UI Preview)',
+        name: 'Android Device (UI Preview)',
         transport: 'ADB_USB_PROTOTYPE',
         usbOnly: true,
         batteryPct: null,
@@ -118,59 +237,122 @@ export default function App() {
     }));
   }
 
+  async function applyDisplayConfig(next: DisplayConfig) {
+    setState((prev) => ({ ...prev, displayConfig: next }));
+    if (state.hostAttached) {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('update_display_config', {
+        config: toRustDisplayConfig(next),
+      });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    }
+  }
+
+  async function applyCameraConfig(next: CameraConfig) {
+    setState((prev) => ({ ...prev, cameraConfig: next }));
+    if (state.hostAttached) {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('update_camera_config', {
+        config: toRustCameraConfig(next),
+      });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    }
+  }
+
+  async function applyAudioConfig(next: AudioConfig) {
+    setState((prev) => ({ ...prev, audioConfig: next }));
+    if (state.hostAttached) {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('update_audio_config', {
+        config: toRustAudioConfig(next),
+      });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    }
+  }
+
   function setDisplayPreset(preset: DisplayPreset) {
-    setState((prev) => {
-      if (preset === 'Custom') {
-        return { ...prev, displayConfig: { ...prev.displayConfig, preset } };
-      }
-      const p = DISPLAY_PRESETS[preset];
-      return {
-        ...prev,
-        displayConfig: {
-          ...prev.displayConfig,
-          preset,
-          width: p.width,
-          height: p.height,
-          fps: p.fps,
-          bitrateKbps: p.bitrateKbps,
-        },
-      };
+    const base = state.displayConfig;
+    if (preset === 'Custom') {
+      void applyDisplayConfig({ ...base, preset });
+      return;
+    }
+    const p = DISPLAY_PRESETS[preset];
+    void applyDisplayConfig({
+      ...base,
+      preset,
+      width: p.width,
+      height: p.height,
+      fps: p.fps,
+      bitrateKbps: p.bitrateKbps,
     });
   }
 
   function setCameraResolution(resolution: CameraResKey) {
     const spec = CAMERA_RESOLUTIONS[resolution];
-    setState((prev) => ({
-      ...prev,
-      cameraConfig: {
-        ...prev.cameraConfig,
-        resolution,
-        width: spec.width,
-        height: spec.height,
-        bitrateKbps: spec.balancedKbps,
-      },
-    }));
+    void applyCameraConfig({
+      ...state.cameraConfig,
+      resolution,
+      width: spec.width,
+      height: spec.height,
+      bitrateKbps: spec.balancedKbps,
+    });
   }
 
   function setCameraBitratePreset(preset: BitratePreset) {
-    setState((prev) => {
-      const spec = CAMERA_RESOLUTIONS[prev.cameraConfig.resolution];
-      const nextKbps =
-        preset === 'Low'
-          ? spec.minKbps
-          : preset === 'High'
-            ? spec.maxKbps
-            : spec.balancedKbps;
-      return {
-        ...prev,
-        cameraConfig: {
-          ...prev.cameraConfig,
-          bitratePreset: preset,
-          bitrateKbps: nextKbps,
-          autoQuality: preset === 'Auto',
-        },
-      };
+    const spec = CAMERA_RESOLUTIONS[state.cameraConfig.resolution];
+    const nextKbps =
+      preset === 'Low' ? spec.minKbps : preset === 'High' ? spec.maxKbps : spec.balancedKbps;
+    void applyCameraConfig({
+      ...state.cameraConfig,
+      bitratePreset: preset,
+      bitrateKbps: nextKbps,
+      autoQuality: preset === 'Auto',
     });
+  }
+
+  async function toggleAudioMonitor(enabled: boolean) {
+    setState((prev) => ({ ...prev, audioMonitorEnabled: enabled }));
+    if (state.hostAttached) {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('set_audio_monitor', { enabled });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    }
+  }
+
+  async function toggleSmartThermal(enabled: boolean) {
+    setState((prev) => ({ ...prev, smartThermalMode: enabled }));
+    if (state.hostAttached) {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('set_smart_thermal_mode', { enabled });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    }
+  }
+
+  async function toggleUsbOnly(enabled: boolean) {
+    setState((prev) => ({ ...prev, device: { ...prev.device, usbOnly: enabled } }));
+    if (state.hostAttached) {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('set_usb_only', { enabled });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    }
+  }
+
+  async function trustCurrentPeer() {
+    if (!state.hostAttached) return;
+    setBannerErr(null);
+    try {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('trust_current_peer');
+      if (snap) setState(mapRustSnapshotToState(snap));
+    } catch (e) {
+      setBannerErr(String(e));
+    }
+  }
+
+  async function revokePairedPeer(deviceId: string) {
+    if (!state.hostAttached) return;
+    setBannerErr(null);
+    try {
+      const snap = await invokeHost<RustBridgeUiSnapshot>('revoke_paired_peer', {
+        deviceId,
+      });
+      if (snap) setState(mapRustSnapshotToState(snap));
+    } catch (e) {
+      setBannerErr(String(e));
+    }
   }
 
   const navItems: Array<{ id: Tab; label: string }> = [
@@ -211,6 +393,11 @@ export default function App() {
             <span className={`dot ${state.hostAttached ? 'green' : 'amber'}`} />
             <span>{state.hostAttached ? 'Rust Host Active' : 'UI Preview Mode'}</span>
           </div>
+          {state.sasCode && (
+            <div className="muted-sm">
+              Session SAS: <strong>{state.sasCode}</strong>
+            </div>
+          )}
           <div className="muted-sm">
             {state.device.usbOnly ? 'USB-Only Policy Enforced' : 'USB + Fallback'}
           </div>
@@ -237,7 +424,9 @@ export default function App() {
               <span className="meta-item">
                 Battery:{' '}
                 <strong>
-                  {state.device.batteryPct !== null ? `${state.device.batteryPct}%` : 'Unprobed'}
+                  {state.device.batteryPct !== null
+                    ? `${state.device.batteryPct}%${state.device.charging ? ' ⚡' : ''}`
+                    : 'Unprobed'}
                 </strong>
               </span>
             </div>
@@ -249,10 +438,25 @@ export default function App() {
                 {connected ? 'Detach Preview' : 'Simulate USB Phone'}
               </button>
             )}
+            {state.hostAttached && !connected && (
+              <>
+                <button type="button" className="btn btn-ghost" onClick={refreshDevices} disabled={busy}>
+                  Scan USB
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => connectUsb()}
+                  disabled={busy}
+                >
+                  {busy ? 'Connecting...' : 'Connect USB'}
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!connected}
+              disabled={!connected || busy}
               onClick={enableAll}
             >
               Enable All
@@ -260,7 +464,7 @@ export default function App() {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={!connected}
+              disabled={!connected || busy}
               onClick={disableAll}
             >
               Disable All
@@ -268,7 +472,7 @@ export default function App() {
             <button
               type="button"
               className="btn btn-danger"
-              disabled={!connected}
+              disabled={!connected || busy}
               onClick={handleDisconnect}
             >
               Disconnect
@@ -278,8 +482,39 @@ export default function App() {
 
         {!state.hostAttached && (
           <div className="notice">
-            Running standalone UI preview — Rust host service and Windows drivers are not attached
-            yet. No hardware telemetry or device streams are active.
+            Running standalone UI preview — Rust host service is not attached. Launch via the
+            MoBridge Tauri 2 desktop binary for live encrypted USB streaming.
+          </div>
+        )}
+
+        {bannerErr && <div className="notice notice-err">{bannerErr}</div>}
+
+        {connected && state.telemetry.thermalTier >= 2 && (
+          <div className={`notice ${state.telemetry.thermalTier >= 5 ? 'notice-err' : ''}`}>
+            <strong>Thermal Protection Active (T{state.telemetry.thermalTier} · {state.telemetry.thermalStatus}):</strong>{' '}
+            {state.thermalAction ?? 'Automatically stepping down video load to protect device stability.'}{' '}
+            Microphone continuity is prioritized whenever OS limits permit.
+          </div>
+        )}
+
+        {state.hostAttached && !connected && usbDevices.length > 0 && (
+          <div className="card">
+            <div className="card-head">
+              <h2>Detected USB Devices</h2>
+            </div>
+            <div className="btn-group">
+              {usbDevices.map((d) => (
+                <button
+                  key={d.serial}
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={d.state !== 'device' || busy}
+                  onClick={() => connectUsb(d.serial)}
+                >
+                  {d.model} ({d.serial}) · {d.state}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -296,14 +531,19 @@ export default function App() {
                 {state.displayConfig.width}×{state.displayConfig.height} @ {state.displayConfig.fps}{' '}
                 FPS · {(state.displayConfig.bitrateKbps / 1000).toFixed(1)} Mbps
               </p>
-              <p className="muted-sm">IddCx UMDF 2.x virtual monitor</p>
+              <p className="muted-sm">{state.displayBackend}</p>
+              {state.services.display.lastError && (
+                <p className="err-text">{state.services.display.lastError}</p>
+              )}
               <button
                 type="button"
-                className={`btn full ${state.services.display.state === 'ACTIVE' ? 'btn-secondary' : 'btn-primary'}`}
+                className={`btn full ${state.services.display.state === 'ACTIVE' || state.services.display.state === 'STARTING' ? 'btn-secondary' : 'btn-primary'}`}
                 disabled={!connected}
                 onClick={() => toggleService('display')}
               >
-                {state.services.display.state === 'ACTIVE' ? 'Stop Display' : 'Start Display'}
+                {state.services.display.state === 'ACTIVE' || state.services.display.state === 'STARTING'
+                  ? 'Stop Display'
+                  : 'Start Display'}
               </button>
             </article>
 
@@ -319,14 +559,19 @@ export default function App() {
                 {state.cameraConfig.fps} FPS · {(state.cameraConfig.bitrateKbps / 1000).toFixed(1)}{' '}
                 Mbps
               </p>
-              <p className="muted-sm">Media Foundation: MobileBridge Camera</p>
+              <p className="muted-sm">{state.cameraBackend}</p>
+              {state.services.camera.lastError && (
+                <p className="err-text">{state.services.camera.lastError}</p>
+              )}
               <button
                 type="button"
-                className={`btn full ${state.services.camera.state === 'ACTIVE' ? 'btn-secondary' : 'btn-primary'}`}
+                className={`btn full ${state.services.camera.state === 'ACTIVE' || state.services.camera.state === 'STARTING' ? 'btn-secondary' : 'btn-primary'}`}
                 disabled={!connected}
                 onClick={() => toggleService('camera')}
               >
-                {state.services.camera.state === 'ACTIVE' ? 'Stop Camera' : 'Start Camera'}
+                {state.services.camera.state === 'ACTIVE' || state.services.camera.state === 'STARTING'
+                  ? 'Stop Camera'
+                  : 'Start Camera'}
               </button>
             </article>
 
@@ -343,14 +588,17 @@ export default function App() {
                 {state.audioConfig.sampleRateHz / 1000} kHz ·{' '}
                 {state.audioConfig.channels === 1 ? 'Mono' : 'Stereo'} · {state.audioConfig.codec}
               </p>
-              <p className="muted-sm">SYSVAD WaveRT: MobileBridge Microphone</p>
+              <p className="muted-sm">{state.audioBackend}</p>
+              {state.services.microphone.lastError && (
+                <p className="err-text">{state.services.microphone.lastError}</p>
+              )}
               <button
                 type="button"
-                className={`btn full ${state.services.microphone.state === 'ACTIVE' ? 'btn-secondary' : 'btn-primary'}`}
+                className={`btn full ${state.services.microphone.state === 'ACTIVE' || state.services.microphone.state === 'STARTING' ? 'btn-secondary' : 'btn-primary'}`}
                 disabled={!connected}
                 onClick={() => toggleService('microphone')}
               >
-                {state.services.microphone.state === 'ACTIVE'
+                {state.services.microphone.state === 'ACTIVE' || state.services.microphone.state === 'STARTING'
                   ? 'Stop Microphone'
                   : 'Start Microphone'}
               </button>
@@ -363,9 +611,7 @@ export default function App() {
                   <input
                     type="checkbox"
                     checked={state.smartThermalMode}
-                    onChange={(e) =>
-                      setState((prev) => ({ ...prev, smartThermalMode: e.target.checked }))
-                    }
+                    onChange={(e) => void toggleSmartThermal(e.target.checked)}
                   />
                   <span>{state.smartThermalMode ? 'Automatic Mode' : 'Manual Mode'}</span>
                 </label>
@@ -382,6 +628,10 @@ export default function App() {
         {tab === 'display' && (
           <section className="card form-card">
             <h2>Display Quality (Independent of Camera)</h2>
+            <p className="muted-sm">
+              Current backend: <strong>{state.displayBackend}</strong> — live changes reconfigure
+              only Display without interrupting Camera or Microphone.
+            </p>
             <div className="field-row">
               <label>Profile</label>
               <div className="btn-group">
@@ -398,7 +648,7 @@ export default function App() {
               </div>
             </div>
             <div className="field-row">
-              <label>Resolution (filtered to phone decoder capability)</label>
+              <label>Resolution (negotiated against phone HW decoder)</label>
               <div className="btn-group">
                 {[
                   { label: '720p', width: 1280, height: 720 },
@@ -409,15 +659,12 @@ export default function App() {
                     type="button"
                     className={`btn ${state.displayConfig.width === opt.width && state.displayConfig.height === opt.height ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        displayConfig: {
-                          ...prev.displayConfig,
-                          preset: 'Custom',
-                          width: opt.width,
-                          height: opt.height,
-                        },
-                      }))
+                      void applyDisplayConfig({
+                        ...state.displayConfig,
+                        preset: 'Custom',
+                        width: opt.width,
+                        height: opt.height,
+                      })
                     }
                   >
                     {opt.label} ({opt.width}×{opt.height})
@@ -434,10 +681,11 @@ export default function App() {
                     type="button"
                     className={`btn ${state.displayConfig.fps === fps ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        displayConfig: { ...prev.displayConfig, preset: 'Custom', fps },
-                      }))
+                      void applyDisplayConfig({
+                        ...state.displayConfig,
+                        preset: 'Custom',
+                        fps,
+                      })
                     }
                   >
                     {fps} FPS
@@ -446,7 +694,7 @@ export default function App() {
               </div>
             </div>
             <div className="field-row">
-              <label>Phone Screen Fill Mode</label>
+              <label>Phone Screen Fill Mode (sync preference)</label>
               <div className="btn-group">
                 {(['Smart', 'Full', 'Fit'] as const).map((mode) => (
                   <button
@@ -454,10 +702,10 @@ export default function App() {
                     type="button"
                     className={`btn ${state.displayConfig.scaleMode === mode ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        displayConfig: { ...prev.displayConfig, scaleMode: mode },
-                      }))
+                      void applyDisplayConfig({
+                        ...state.displayConfig,
+                        scaleMode: mode,
+                      })
                     }
                   >
                     {mode}
@@ -467,12 +715,14 @@ export default function App() {
             </div>
             {activeMode === 'Display only' && (
               <p className="muted-sm">
-                Display-only mode active — camera & mic are off, so you can raise resolution, FPS,
-                and bitrate to the maximum your phone&apos;s hardware decoder supports.
+                Display-only mode active — camera &amp; mic are off, so you can raise resolution,
+                FPS, and bitrate to the maximum your phone&apos;s hardware decoder supports.
               </p>
             )}
             <div className="field-row">
-              <label>Target Bitrate ({(state.displayConfig.bitrateKbps / 1000).toFixed(1)} Mbps)</label>
+              <label>
+                Target Bitrate ({(state.displayConfig.bitrateKbps / 1000).toFixed(1)} Mbps)
+              </label>
               <input
                 type="range"
                 min={1000}
@@ -480,14 +730,11 @@ export default function App() {
                 step={250}
                 value={state.displayConfig.bitrateKbps}
                 onChange={(e) =>
-                  setState((prev) => ({
-                    ...prev,
-                    displayConfig: {
-                      ...prev.displayConfig,
-                      preset: 'Custom',
-                      bitrateKbps: Number(e.target.value),
-                    },
-                  }))
+                  void applyDisplayConfig({
+                    ...state.displayConfig,
+                    preset: 'Custom',
+                    bitrateKbps: Number(e.target.value),
+                  })
                 }
               />
             </div>
@@ -496,13 +743,13 @@ export default function App() {
                 type="checkbox"
                 checked={state.displayConfig.adaptive}
                 onChange={(e) =>
-                  setState((prev) => ({
-                    ...prev,
-                    displayConfig: { ...prev.displayConfig, adaptive: e.target.checked },
-                  }))
+                  void applyDisplayConfig({
+                    ...state.displayConfig,
+                    adaptive: e.target.checked,
+                  })
                 }
               />
-              <span>Adaptive bitrate & FPS under USB congestion</span>
+              <span>Adaptive bitrate &amp; FPS under USB congestion</span>
             </label>
           </section>
         )}
@@ -510,17 +757,20 @@ export default function App() {
         {tab === 'camera' && (
           <section className="card form-card">
             <h2>Camera Quality (Independent of Display)</h2>
+            <p className="muted-sm">
+              {state.capabilities
+                ? `Filtered to connected phone capabilities (${state.capabilities.avcEncoders.join(', ') || 'HW AVC'}).`
+                : 'Showing universal defaults until a phone connects and sends CAP_REPORT.'}
+            </p>
             <div className="field-row">
               <label>Lens</label>
               <div className="btn-group">
-                {(['Rear', 'Front'] as const).map((lens) => (
+                {availableCamLenses.map((lens) => (
                   <button
                     key={lens}
                     type="button"
                     className={`btn ${state.cameraConfig.lens === lens ? 'btn-primary' : 'btn-ghost'}`}
-                    onClick={() =>
-                      setState((prev) => ({ ...prev, cameraConfig: { ...prev.cameraConfig, lens } }))
-                    }
+                    onClick={() => void applyCameraConfig({ ...state.cameraConfig, lens })}
                   >
                     {lens}
                   </button>
@@ -531,7 +781,7 @@ export default function App() {
             <div className="field-row">
               <label>Resolution (360p–1080p, padded/negotiated without silent crop)</label>
               <div className="btn-group">
-                {(Object.keys(CAMERA_RESOLUTIONS) as CameraResKey[]).map((res) => (
+                {availableCamRes.map((res) => (
                   <button
                     key={res}
                     type="button"
@@ -547,14 +797,12 @@ export default function App() {
             <div className="field-row">
               <label>Frame Rate (filtered to hardware support at runtime)</label>
               <div className="btn-group">
-                {SUPPORTED_CAMERA_FPS.map((fps) => (
+                {availableCamFps.map((fps) => (
                   <button
                     key={fps}
                     type="button"
                     className={`btn ${state.cameraConfig.fps === fps ? 'btn-primary' : 'btn-ghost'}`}
-                    onClick={() =>
-                      setState((prev) => ({ ...prev, cameraConfig: { ...prev.cameraConfig, fps } }))
-                    }
+                    onClick={() => void applyCameraConfig({ ...state.cameraConfig, fps })}
                   >
                     {fps} FPS
                   </button>
@@ -563,7 +811,9 @@ export default function App() {
             </div>
 
             <div className="field-row">
-              <label>Bitrate Profile ({(state.cameraConfig.bitrateKbps / 1000).toFixed(2)} Mbps)</label>
+              <label>
+                Bitrate Profile ({(state.cameraConfig.bitrateKbps / 1000).toFixed(2)} Mbps)
+              </label>
               <div className="btn-group">
                 {(['Auto', 'Low', 'Balanced', 'High'] as BitratePreset[]).map((bp) => (
                   <button
@@ -583,10 +833,7 @@ export default function App() {
                 type="checkbox"
                 checked={state.cameraConfig.smoothFps}
                 onChange={(e) =>
-                  setState((prev) => ({
-                    ...prev,
-                    cameraConfig: { ...prev.cameraConfig, smoothFps: e.target.checked },
-                  }))
+                  void applyCameraConfig({ ...state.cameraConfig, smoothFps: e.target.checked })
                 }
               />
               <span>
@@ -604,10 +851,7 @@ export default function App() {
                     type="button"
                     className={`btn ${state.cameraConfig.rotationDeg === deg ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        cameraConfig: { ...prev.cameraConfig, rotationDeg: deg },
-                      }))
+                      void applyCameraConfig({ ...state.cameraConfig, rotationDeg: deg })
                     }
                   >
                     {deg}°
@@ -621,6 +865,11 @@ export default function App() {
         {tab === 'audio' && (
           <section className="card form-card">
             <h2>Microphone Settings</h2>
+            <p className="muted-sm">
+              Preferred architecture: integrated AudioRelay-style virtual microphone (`mobridge_audio.sys`
+              built &amp; validated, <strong>not installed on this host</strong>). Enable local
+              monitor below to audition live phone audio over your speakers/headphones.
+            </p>
             <div className="field-row">
               <label>Codec</label>
               <div className="btn-group">
@@ -629,11 +878,9 @@ export default function App() {
                     key={codec}
                     type="button"
                     className={`btn ${state.audioConfig.codec === codec ? 'btn-primary' : 'btn-ghost'}`}
-                    onClick={() =>
-                      setState((prev) => ({ ...prev, audioConfig: { ...prev.audioConfig, codec } }))
-                    }
+                    onClick={() => void applyAudioConfig({ ...state.audioConfig, codec })}
                   >
-                    {codec === 'PCM' ? 'PCM s16le (Low CPU)' : 'Opus (Low Bandwidth)'}
+                    {codec === 'PCM' ? 'PCM s16le (Low CPU)' : 'Opus (Planned)'}
                   </button>
                 ))}
               </div>
@@ -641,16 +888,16 @@ export default function App() {
             <div className="field-row">
               <label>Sample Rate (filtered to phone AudioRecord support)</label>
               <div className="btn-group">
-                {([16000, 44100, 48000] as const).map((sr) => (
+                {availableMicRates.map((sr) => (
                   <button
                     key={sr}
                     type="button"
                     className={`btn ${state.audioConfig.sampleRateHz === sr ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        audioConfig: { ...prev.audioConfig, sampleRateHz: sr },
-                      }))
+                      void applyAudioConfig({
+                        ...state.audioConfig,
+                        sampleRateHz: sr as 16000 | 44100 | 48000,
+                      })
                     }
                   >
                     {sr / 1000} kHz
@@ -665,21 +912,20 @@ export default function App() {
                   <button
                     key={ch}
                     type="button"
+                    disabled={ch === 2 && !stereoAllowed}
                     className={`btn ${state.audioConfig.channels === ch ? 'btn-primary' : 'btn-ghost'}`}
-                    onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        audioConfig: { ...prev.audioConfig, channels: ch },
-                      }))
-                    }
+                    onClick={() => void applyAudioConfig({ ...state.audioConfig, channels: ch })}
                   >
-                    {ch === 1 ? 'Mono' : 'Stereo'}
+                    {ch === 1 ? 'Mono' : stereoAllowed ? 'Stereo' : 'Stereo (Unsupported)'}
                   </button>
                 ))}
               </div>
             </div>
             <div className="field-row">
-              <label>Microphone Gain ({state.audioConfig.gainDb >= 0 ? '+' : ''}{state.audioConfig.gainDb} dB)</label>
+              <label>
+                Microphone Gain ({state.audioConfig.gainDb >= 0 ? '+' : ''}
+                {state.audioConfig.gainDb} dB)
+              </label>
               <input
                 type="range"
                 min={-12}
@@ -687,21 +933,34 @@ export default function App() {
                 step={1}
                 value={state.audioConfig.gainDb}
                 onChange={(e) =>
-                  setState((prev) => ({
-                    ...prev,
-                    audioConfig: { ...prev.audioConfig, gainDb: Number(e.target.value) },
-                  }))
+                  void applyAudioConfig({ ...state.audioConfig, gainDb: Number(e.target.value) })
                 }
               />
             </div>
+            <label className="switch-label">
+              <input
+                type="checkbox"
+                checked={state.audioMonitorEnabled}
+                onChange={(e) => void toggleAudioMonitor(e.target.checked)}
+              />
+              <span>Local speaker/headphone monitor (dev-only WASAPI playback, not a virtual mic)</span>
+            </label>
             <div className="field-row">
-              <label>Input Level</label>
-              <div className="meter">
-                <div
-                  className="meter-fill"
-                  style={{ width: `${Math.min(100, Math.round(state.telemetry.audioLevelRms * 100))}%` }}
-                />
-              </div>
+              {(() => {
+                const rms = state.telemetry.audioLevelRms;
+                const dbfs = rms > 1e-4 ? 20 * Math.log10(rms) : -96;
+                const pct = Math.max(0, Math.min(100, ((dbfs + 60) / 60) * 100));
+                return (
+                  <>
+                    <label>
+                      Input Level ({rms > 1e-4 ? `${dbfs.toFixed(1)} dBFS` : 'Silence'})
+                    </label>
+                    <div className="meter">
+                      <div className="meter-fill" style={{ width: `${pct.toFixed(1)}%` }} />
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </section>
         )}
@@ -711,12 +970,12 @@ export default function App() {
             {[
               ['Display FPS', `${state.telemetry.displayFps.toFixed(1)}`],
               ['Camera FPS', `${state.telemetry.cameraFps.toFixed(1)}`],
-              ['Dropped Video Frames', `${state.telemetry.droppedFrames}`],
+              ['Display / Cam Bitrate', `${(state.telemetry.displayBitrateKbps / 1000).toFixed(2)} / ${(state.telemetry.cameraBitrateKbps / 1000).toFixed(2)} Mbps`],
               ['USB TX / RX', `${state.telemetry.usbTxMbps.toFixed(2)} / ${state.telemetry.usbRxMbps.toFixed(2)} Mbps`],
-              ['RTT Latency', `${state.telemetry.rttMs.toFixed(1)} ms`],
-              ['Audio Underruns', `${state.telemetry.audioUnderruns}`],
-              ['Host CPU', `${state.telemetry.cpuPct.toFixed(1)} %`],
-              ['Host Memory', `${state.telemetry.memMb.toFixed(0)} MB`],
+              ['Audio Max Gap', `${state.telemetry.audioMaxGapMs.toFixed(1)} ms`],
+              ['Dropped Video Frames', `${state.telemetry.droppedFrames}`],
+              ['Phone Free RAM', state.capabilities ? `${state.capabilities.availRamMb} / ${state.capabilities.totalRamMb} MB` : 'Unprobed'],
+              ['Battery', state.device.batteryPct !== null ? `${state.device.batteryPct}%${state.device.charging ? ' (Charging)' : ''}` : 'Unprobed'],
               ['Thermal Tier', `T${state.telemetry.thermalTier} (${state.telemetry.thermalStatus})`],
             ].map(([label, val]) => (
               <div className="card stat-card" key={label}>
@@ -729,17 +988,12 @@ export default function App() {
 
         {tab === 'advanced' && (
           <section className="card form-card">
-            <h2>Advanced & Diagnostics</h2>
+            <h2>Advanced &amp; Diagnostics</h2>
             <label className="switch-label">
               <input
                 type="checkbox"
                 checked={state.device.usbOnly}
-                onChange={(e) =>
-                  setState((prev) => ({
-                    ...prev,
-                    device: { ...prev.device, usbOnly: e.target.checked },
-                  }))
-                }
+                onChange={(e) => void toggleUsbOnly(e.target.checked)}
               />
               <span>Enforce USB-only transport (never fall back to Wi-Fi)</span>
             </label>
@@ -748,22 +1002,84 @@ export default function App() {
                 type="checkbox"
                 checked={state.audioConfig.noiseSuppression}
                 onChange={(e) =>
-                  setState((prev) => ({
-                    ...prev,
-                    audioConfig: { ...prev.audioConfig, noiseSuppression: e.target.checked },
-                  }))
+                  void applyAudioConfig({
+                    ...state.audioConfig,
+                    noiseSuppression: e.target.checked,
+                  })
                 }
               />
               <span>Enable optional microphone noise suppression (uses extra phone CPU)</span>
             </label>
-            <p className="muted-sm">
-              Capability probe status:{' '}
+            <div className="muted-sm">
+              Capability probe:{' '}
               <strong>
-                {state.device.capabilityVerified
-                  ? 'Verified on connected phone'
-                  : 'Pending physical TECNO Spark 10 5G probe (adb)'}
+                {state.capabilities
+                  ? `Verified (Android ${state.capabilities.androidRelease}, ${state.capabilities.avcEncoders.length} HW AVC enc, ${state.capabilities.avcDecoders.length} HW AVC dec)`
+                  : 'Connect a phone via USB to probe runtime capabilities'}
               </strong>
-            </p>
+            </div>
+            {state.negotiatedDisplay && (
+              <div className="muted-sm">
+                Display ACK: <code>{JSON.stringify(state.negotiatedDisplay)}</code>
+              </div>
+            )}
+            {state.negotiatedCamera && (
+              <div className="muted-sm">
+                Camera ACK: <code>{JSON.stringify(state.negotiatedCamera)}</code>
+              </div>
+            )}
+            {state.negotiatedAudio && (
+              <div className="muted-sm">
+                Audio ACK: <code>{JSON.stringify(state.negotiatedAudio)}</code>
+              </div>
+            )}
+            {state.eventLog.length > 0 && (
+              <div className="log-box">
+                {state.eventLog.map((line, i) => (
+                  <div key={`${i}-${line}`}>{line}</div>
+                ))}
+              </div>
+            )}
+            <div className="field-row">
+              <label>Security &amp; Paired Devices (Windows DPAPI Encrypted Store)</label>
+              <p className="muted-sm">
+                The 6-digit SAS verifies the ephemeral X25519 handshake out-of-band — it is never
+                used as a key or password.
+              </p>
+              {connected && state.sasCode && (
+                <div className="btn-group">
+                  <span className="badge badge-ok">SAS: {state.sasCode}</span>
+                  <button
+                    type="button"
+                    className={`btn ${state.currentPeerTrusted ? 'btn-secondary' : 'btn-primary'}`}
+                    disabled={!state.hostAttached}
+                    onClick={() => void trustCurrentPeer()}
+                  >
+                    {state.currentPeerTrusted ? 'Trusted & Pinned' : 'Trust & Remember'}
+                  </button>
+                </div>
+              )}
+              {state.pairedPeers.length === 0 ? (
+                <div className="muted-sm">No paired phones pinned yet.</div>
+              ) : (
+                state.pairedPeers.map((p) => (
+                  <div key={p.device_id} className="btn-group">
+                    <span className="muted-sm">
+                      <strong>{p.display_name}</strong> ({p.device_id}) · fp:{' '}
+                      <code>{p.pubkey_fingerprint_hex.slice(0, 12)}</code>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      disabled={!state.hostAttached}
+                      onClick={() => void revokePairedPeer(p.device_id)}
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           </section>
         )}
       </main>

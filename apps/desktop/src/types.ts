@@ -79,6 +79,7 @@ export interface TelemetryData {
   cameraBitrateKbps: number;
   audioLevelRms: number;
   audioUnderruns: number;
+  audioMaxGapMs: number;
   droppedFrames: number;
   usbTxMbps: number;
   usbRxMbps: number;
@@ -90,16 +91,57 @@ export interface TelemetryData {
   thermalTier: number;
 }
 
+export interface DiscoveredDevice {
+  serial: string;
+  state: string;
+  model: string;
+  transport: string;
+}
+
+export interface NegotiatedCapabilities {
+  rawJson: Record<string, unknown> | null;
+  avcEncoders: string[];
+  avcDecoders: string[];
+  cameraLenses: Array<'Front' | 'Rear'>;
+  cameraResKeys: CameraResKey[];
+  cameraFps: number[];
+  micSampleRates: number[];
+  micStereoSupported: boolean;
+  totalRamMb: number;
+  availRamMb: number;
+  androidRelease: string;
+}
+
+export interface PairedPeer {
+  device_id: string;
+  display_name: string;
+  pubkey_fingerprint_hex: string;
+  authorized_at_unix_s: number;
+}
+
 export interface BridgeState {
   hostAttached: boolean;
   globalState: GlobalState;
   device: DeviceInfo;
+  sasCode: string | null;
+  currentPeerTrusted: boolean;
+  pairedPeers: PairedPeer[];
+  thermalAction: string | null;
   services: Record<ServiceKind, ServiceStatus>;
   displayConfig: DisplayConfig;
   cameraConfig: CameraConfig;
   audioConfig: AudioConfig;
+  audioMonitorEnabled: boolean;
+  displayBackend: string;
+  cameraBackend: string;
+  audioBackend: string;
+  negotiatedDisplay: Record<string, unknown> | null;
+  negotiatedCamera: Record<string, unknown> | null;
+  negotiatedAudio: Record<string, unknown> | null;
+  capabilities: NegotiatedCapabilities | null;
   smartThermalMode: boolean;
   telemetry: TelemetryData;
+  eventLog: string[];
 }
 
 export const CAMERA_RESOLUTIONS: Record<
